@@ -34,6 +34,9 @@ class QuotaTests(unittest.TestCase):
             self.assertEqual(result['cursor']['status'], 'unavailable')
             self.assertEqual(result['claude']['status'], 'unavailable')
             self.assertNotIn('must-not-leak', json.dumps(result))
+            last = quota.collect(root, now + 901)
+            self.assertEqual(last['codex']['primary']['status'], 'stale')
+            self.assertEqual(last['codex']['primary']['used_percent'], 16)
             expired = quota.collect(root, now + 1001)
             self.assertEqual(expired['codex']['primary']['status'], 'stale')
             self.assertNotIn('used_percent', expired['codex']['primary'])
@@ -103,7 +106,11 @@ class ClaudeQuotaTests(unittest.TestCase):
             self.assertEqual(snapshot['primary']['used_percent'], 0)
             self.assertEqual(snapshot['secondary']['used_percent'], 23.5)
             self.assertEqual(quota.read_claude(cache, now + 301)['primary']['status'], 'stale')
-            self.assertEqual(quota.read_claude(cache, now + 901)['status'], 'stale')
+            last = quota.read_claude(cache, now + 901)
+            self.assertEqual(last['status'], 'stale')
+            self.assertNotIn('used_percent', last['primary'])
+            self.assertEqual(last['secondary']['used_percent'], 23.5)
+            self.assertNotIn('used_percent', quota.read_claude(cache, now + 2001)['secondary'])
 
     def test_missing_and_invalid_windows(self):
         with tempfile.TemporaryDirectory() as tmp:

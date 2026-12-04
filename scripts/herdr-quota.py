@@ -93,7 +93,8 @@ def collect(root, now=None):
         valid = age <= MAX_AGE and remaining > 0
         codex[name] = {"status": "available" if valid else "stale", "window_minutes": minutes,
                        "resets_in_seconds": max(0, remaining)}
-        if valid:
+        # Preserve the last observation until its own quota window ends.
+        if remaining > 0:
             codex[name]["used_percent"] = used
     if any(isinstance(v, dict) and v.get("status") == "available" for v in codex.values()):
         codex["status"] = "available"
@@ -167,7 +168,7 @@ def read_claude(cache=CLAUDE_CACHE, now=None):
             remaining = max(0, int(reset - now))
             valid = age <= MAX_AGE and remaining > 0
             result[name] = {"status": "available" if valid else "stale", "window_minutes": minutes, "resets_in_seconds": remaining}
-            if valid:
+            if remaining > 0:
                 result[name]["used_percent"] = used
         states = [w.get("status") for w in result.values() if isinstance(w, dict)]
         result["status"] = "available" if "available" in states else "stale" if "stale" in states else "unavailable"
