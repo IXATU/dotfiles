@@ -22,9 +22,23 @@ python3 scripts/herdr-capacity.py --app-home "$APP_HOME" --quota --apply \
 
 Abrir Herdr, elegir Capacity desde la paleta. Validar `herdr-app status` y `herdr-app ls` desde Windows. `--sources` permite reutilizar clones locales fijados. El perfil no copia settings, claves, sesiones ni datos privados. El backup privado contiene los bytes anteriores y un manifiesto de hashes/archivos nuevos: para restaurar, cerrar App, revisar hashes del estado instalado, restaurar solo esos archivos o eliminar solo los nuevos del manifiesto; no tocar otras preferencias ni Core. Guardar backups fuera de Git. Repetir el mismo apply no duplica assets. `DRY_RUN=1` fuerza preview.
 
+## Vistas opcionales
+
+`--views` añade Metro, Omarchy y Over9k mediante sus fuentes fijadas en `sources.json`, junto con Capacity. Las tres son adaptaciones visuales: conservan los spaces y el Core; usan controles nativos, la barra local de cuota y componentes seleccionados de cada layout. No se instalan recolectores de credenciales, wallpapers, extensiones, hooks, actualizadores ni automatizaciones de terceros. Los menús especializados no incluidos se sustituyen por controles nativos o la paleta. Over9k no se inyecta en otras vistas. Para cambiar, usar Ctrl+Shift+L o la paleta de Herdr. Capacity sigue siendo la vista principal. Para reproducir las vistas, añadir `--views` al preview y al apply del perfil.
+
 ## Cuotas y agentes
 
-`--quota` habilita el indicador local de Codex: lee de forma acotada los últimos eventos token_count/rate_limits, devuelve solo porcentajes de cuota restante, renovación y antigüedad. No lee archivos de autenticación ni consulta red. Pasados 15 minutos o al vencer una ventana, se marca stale. Cursor y Claude quedan unavailable hasta disponer de una fuente de cuota verificable; no estimar tokens restantes. No trasladar el mod personal de licencia no verificada. Sin `--quota`, el indicador se muestra deshabilitado.
+`--quota` habilita la barra segmentada (Codex, Cursor y Claude). Codex lee de forma acotada los eventos locales `token_count/rate_limits`. Claude Pro/Max/Ultra puede proporcionar las ventanas de 5 horas y 7 días mediante su [statusLine oficial](https://code.claude.com/docs/en/statusline). Tras aplicar el perfil con `--quota`, ejecutar desde WSL:
+
+```bash
+# APP_HOME: mismo directorio Windows usado al instalar Capacity.
+python3 "$APP_HOME/mods/ixatu-quota/collect.py" --configure-claude
+python3 "$APP_HOME/mods/ixatu-quota/collect.py" --configure-claude --apply
+```
+
+La configuración es explícita e idempotente, no sustituye un statusLine personalizado. Guardar una copia privada de `~/.claude/settings.json` antes del apply. Al abrir una sesión interactiva y recibir una respuesta, Claude entrega el JSON al statusLine. Solo se guardan porcentaje usado, renovación y timestamp en `~/.cache/ixatu-herdr/claude-quota.json` (modo 0600); no se guardan prompts, identificadores, credenciales ni la entrada original. Ambas ventanas pueden aparecer de forma independiente. Los datos se marcan stale tras 15 minutos o al vencer su ventana; iniciar una sesión normal para refrescarlos. Después de cambiar de cuenta de Claude, eliminar ese snapshot local para evitar mostrar datos anteriores. Si no se reporta cuota (por ejemplo, en Team), mostrar estado de conexión sin inventar porcentajes. Para desactivar la integración, retirar solo el campo statusLine gestionado de los ajustes de Claude y el snapshot local; no restaurar otros ajustes sobre cambios posteriores.
+
+Cursor muestra el estado de autenticación de su CLI. Su cuota sigue sin una fuente automatizable validada; consultar [dashboard de Cursor](https://cursor.com/dashboard). Los comandos de estado oficiales gestionan su propio acceso. No se consulta una API privada de cuotas ni se leen archivos de autenticación. Sin `--quota`, el indicador se muestra deshabilitado.
 
 Las implementaciones nuevas se lanzan con DevX v0.6.0 o posterior:
 

@@ -1,11 +1,32 @@
-// Original IXATU code; no third-party Usage Bar source. Explicit --quota opt-in.
-import { View } from "gpui-kit";
-import { h_flex } from "gpui-base";
+// IXATU local quota and authentication status. No provider credential files.
+import { View, div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
 import { exec, checking } from "herdr";
 
+const BLUE = "#60a5fa";
+const label = (w) => w.window_minutes === 300 ? "5h" : w.window_minutes === 10080 ? "7d" : `${w.window_minutes}m`;
+const reset = (w) => {
+  const m = Math.ceil(w.resets_in_seconds / 60);
+  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
+};
+function meter(w) {
+  const left = Math.round((100 - w.used_percent) * 10) / 10;
+  return v_flex().gap(2).flex_none().w(92)
+    .child(h_flex().items_center().justify_between().text_size(10).child(label(w)).child(div().text_color(BLUE).font_semibold().child(`${left}%`)))
+    .child(div().h(4).w_full().rounded(2).bg("#64748b44").child(div().h_full().rounded(2).w(`${left}%`).bg(BLUE)))
+    .child(div().text_size(9).text_color("#94a3b8").child(`reset ${reset(w)}`));
+}
+function provider(name, q) {
+  q = q ?? {};
+  const windows = [q.primary, q.secondary].filter(w => w?.status === "available");
+  const status = q.status === "stale" ? "stale · refresh on use" : q.authenticated === true ? name === "Claude" ? "connected · awaiting usage" : "connected · quota unavailable" : q.authenticated === false ? "sign in" : "quota unavailable";
+  return h_flex().h(40).px(8).gap(8).items_center().rounded(5).border_1().border_color("#64748b44")
+    .child(div().text_size(11).font_semibold().child(name))
+    .children(windows.length ? windows.map(meter) : [div().text_size(10).text_color(q.authenticated === true ? BLUE : "#94a3b8").child(status)]);
+}
 export default class Quota extends View {
   init(_props, cx) {
-    this.text = "Codex: unavailable · Cursor: unavailable · Claude: unavailable";
+    this.data = {};
     if (checking()) return;
     this.refresh(cx);
     cx.timer.every(60000, cx => this.refresh(cx));
@@ -16,20 +37,15 @@ export default class Quota extends View {
     cx.spawn(async cx => {
       try {
         const r = await exec("python3", [@COLLECTOR@], { on: @WSL_MACHINE@ });
-        if (r.code !== 0) throw new Error("collector unavailable");
-        const q = JSON.parse(r.stdout).codex;
-        const chips = ["primary", "secondary"].map(name => {
-          const w = q[name];
-          return w?.status === "available"
-            ? `${Math.round((100 - w.used_percent) * 10) / 10}% left/${w.window_minutes === 300 ? "5h" : w.window_minutes === 10080 ? "7d" : `${w.window_minutes}m`} · reset ${Math.ceil(w.resets_in_seconds / 60)}m`
-            : `${name}: ${w?.status ?? q.status}`;
-        });
-        this.text = `Codex ${chips.join(" | ")} · age ${q.age_seconds ?? "?"}s · Cursor: unavailable · Claude: unavailable`;
-      } catch { this.text = "Codex: unavailable · Cursor: unavailable · Claude: unavailable"; }
+        this.data = r.code === 0 ? JSON.parse(r.stdout) : {};
+      } catch { this.data = {}; }
       finally { this.busy = false; cx.notify(); }
     });
   }
   render() {
-    return h_flex().size_full().items_center().px(12).text_size(11).child(this.text);
+    return h_flex().size_full().items_center().px(8).gap(6).overflow_hidden()
+      .child(provider("Codex", this.data.codex))
+      .child(provider("Cursor", this.data.cursor))
+      .child(provider("Claude", this.data.claude));
   }
 }

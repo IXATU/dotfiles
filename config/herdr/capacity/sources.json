@@ -39,5 +39,46 @@
       "THIRD_PARTY_NOTICES.md"
     ],
     "mods": "ci-dash/mods"
+  },
+  "metro": {
+    "url": "https://github.com/am-on/herdr-metro.git",
+    "revision": "7446704cf21d85f24c41069b6d0082a9d4fe6b9b",
+    "license": "Apache-2.0",
+    "paths": [
+      "LICENSE",
+      "layouts/metro.json",
+      "mods/metro-agents",
+      "mods/metro-spaces",
+      "mods/metro-chrome/icons"
+    ],
+    "view": true,
+    "mods": "mods"
+  },
+  "over9k": {
+    "url": "https://github.com/herunan/herdr-over9k.git",
+    "revision": "2fde4a48f99b94b7ccbc8240c6504e96e4ed7997",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "over9k-sidebar/mods/over9k",
+      "over9k-sidebar/mods/over9k-close"
+    ],
+    "view": true,
+    "mods": "over9k-sidebar/mods"
+  },
+  "omarchy": {
+    "url": "https://github.com/shafiqimtiaz/herdr-omarchy.git",
+    "revision": "257e21bc73f61792ceed2a23240600cd01762af3",
+    "license": "MIT",
+    "paths": [
+      "LICENSE-omarchy",
+      "layouts/omarchy.json",
+      "themes/tokyo-night.json",
+      "mods/omarchy-agents",
+      "mods/omarchy-spaces",
+      "mods/omarchy-chrome"
+    ],
+    "view": true,
+    "mods": "mods"
   }
 }

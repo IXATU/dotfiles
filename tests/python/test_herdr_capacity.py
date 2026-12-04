@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -73,6 +74,61 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 capacity.converge(app, {'link/file': b'no'}, True, root / 'backup')
             self.assertFalse((root / 'file').exists())
+
+
+class PolishTests(unittest.TestCase):
+    def test_views_are_opt_in(self):
+        self.assertEqual(set(capacity.selected_pins(False)), {"git-graph", "ci-dash", "pipelines", "monitor"})
+        self.assertEqual(set(capacity.selected_pins(True)) - set(capacity.selected_pins(False)), {"metro", "omarchy", "over9k"})
+
+    def test_auth_status_only_returns_boolean(self):
+        from subprocess import CompletedProcess
+        with patch.object(quota.subprocess, "run", return_value=CompletedProcess([], 0, '{"loggedIn":true,"private":"synthetic"}', '')):
+            self.assertIs(quota.provider_auth(["claude", "auth", "status"], "loggedIn"), True)
+        with patch.object(quota.subprocess, "run", return_value=CompletedProcess([], 0, '{"loggedIn":"yes"}', '')):
+            self.assertIsNone(quota.provider_auth(["claude"], "loggedIn"))
+
+
+class ClaudeQuotaTests(unittest.TestCase):
+    def test_only_documented_windows_are_cached_and_expire(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / 'quota.json'
+            now = 1796379000
+            payload = {"rate_limits": {"five_hour": {"used_percentage": 0, "resets_at": now + 300}, "seven_day": {"used_percentage": 23.5, "resets_at": now + 2000}, "spend_limit": {"used_percentage": 12}}, "session_id": "synthetic-private", "prompt": "do not persist"}
+            quota.capture_claude(payload, cache, now)
+            self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn('synthetic-private', cache.read_text())
+            self.assertNotIn('spend_limit', cache.read_text())
+            snapshot = quota.read_claude(cache, now)
+            self.assertEqual(snapshot['primary']['used_percent'], 0)
+            self.assertEqual(snapshot['secondary']['used_percent'], 23.5)
+            self.assertEqual(quota.read_claude(cache, now + 301)['primary']['status'], 'stale')
+            self.assertEqual(quota.read_claude(cache, now + 901)['status'], 'stale')
+
+    def test_missing_and_invalid_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / 'quota.json'
+            self.assertEqual(quota.capture_claude({"rate_limits": {"five_hour": {"used_percentage": -1, "resets_at": 10}}}, cache), {})
+            self.assertFalse(cache.exists())
+            self.assertEqual(quota.read_claude(cache), {"status": "unavailable"})
+
+    def test_statusline_preview_apply_repeat_and_custom_preservation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / 'settings.json'
+            script = Path(tmp) / 'collect script.py'
+            settings.write_text('{"other": true}')
+            quota.configure_claude(settings, False, script)
+            self.assertNotIn('statusLine', json.loads(settings.read_text()))
+            quota.configure_claude(settings, True, script)
+            installed = settings.read_bytes()
+            self.assertTrue(json.loads(installed)['other'])
+            self.assertIn('--claude-statusline', json.loads(installed)['statusLine']['command'])
+            quota.configure_claude(settings, True, script)
+            self.assertEqual(settings.read_bytes(), installed)
+            settings.write_text('{"statusLine": {"type": "command", "command": "custom"}}')
+            with self.assertRaises(ValueError):
+                quota.configure_claude(settings, True, script)
+            self.assertEqual(json.loads(settings.read_text())['statusLine']['command'], 'custom')
 
 
 if __name__ == '__main__':
