@@ -2,16 +2,11 @@
 
 Este archivo contiene las últimas 5 releases. Para el historial completo, consulta los archivos en el directorio `releases/`.
 
-## [v0.6.8] - 2026-12-04
+## [v0.6.9] - 2026-12-04
 
 ## Changes
 ### Added
-- 2026-12-04 12:09 [8e2710a](https://github.com/IXATU/dotfiles/commit/8e2710a) feat(herdr): show Cursor quota from official CLI usage panel (jesus)
-- 2026-12-04 12:00 [0c8815d](https://github.com/IXATU/dotfiles/commit/0c8815d) feat(herdr): polish Capacity quotas and optional layouts (jesus)
-- 2026-12-04 11:24 [91c5f85](https://github.com/IXATU/dotfiles/commit/91c5f85) feat(herdr): add native Windows cockpit and WSL Core setup (jesus)
-
-### Fixed
-- 2026-12-04 12:13 [e698e1d](https://github.com/IXATU/dotfiles/commit/e698e1d) fix(herdr): retain last known quota until renewal (jesus)
+- 2026-12-04 13:24 [4b6d1ed](https://github.com/IXATU/dotfiles/commit/4b6d1ed) feat(hec): native Cursor lifecycle and adaptive concurrency (jesus)
 
 
 ## [v0.3.0] - 2026-10-23
