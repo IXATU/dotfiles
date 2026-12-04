@@ -4,8 +4,9 @@ import { h_flex, v_flex } from "gpui-base";
 import { exec, checking } from "herdr";
 
 const BLUE = "#60a5fa";
-const label = (w) => w.window_minutes === 300 ? "5h" : w.window_minutes === 10080 ? "7d" : `${w.window_minutes}m`;
+const label = (w) => w.cycle_label ?? (w.window_minutes === 300 ? "5h" : w.window_minutes === 10080 ? "7d" : `${w.window_minutes}m`);
 const reset = (w) => {
+  if (w.reset_label) return w.reset_label;
   const m = Math.ceil(w.resets_in_seconds / 60);
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
 };
@@ -19,7 +20,7 @@ function meter(w) {
 function provider(name, q) {
   q = q ?? {};
   const windows = [q.primary, q.secondary].filter(w => w?.status === "available");
-  const status = q.status === "stale" ? "stale · refresh on use" : q.authenticated === true ? name === "Claude" ? "connected · awaiting usage" : "connected · quota unavailable" : q.authenticated === false ? "sign in" : "quota unavailable";
+  const status = q.status === "stale" ? (name === "Cursor" ? "stale · awaiting refresh" : "stale · refresh on use") : q.authenticated === true ? name === "Claude" ? "connected · awaiting usage" : "connected · quota unavailable" : q.authenticated === false ? "sign in" : "quota unavailable";
   return h_flex().h(40).px(8).gap(8).items_center().rounded(5).border_1().border_color("#64748b44")
     .child(div().text_size(11).font_semibold().child(name))
     .children(windows.length ? windows.map(meter) : [div().text_size(10).text_color(q.authenticated === true ? BLUE : "#94a3b8").child(status)]);

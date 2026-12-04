@@ -217,7 +217,7 @@ def main():
     parser.add_argument("--machine", default="wsl")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--backup", type=Path, help="new private backup directory, required on changed apply")
-    parser.add_argument("--quota", action="store_true", help="enable bounded local Codex quota and provider status")
+    parser.add_argument("--quota", action="store_true", help="enable bounded local quota snapshots for all three providers")
     parser.add_argument("--views", action="store_true", help="add adapted Metro, Omarchy and Over9k views")
     args = parser.parse_args()
     app_home = args.app_home.expanduser().resolve()

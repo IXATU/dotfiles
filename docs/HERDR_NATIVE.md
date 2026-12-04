@@ -38,7 +38,15 @@ python3 "$APP_HOME/mods/ixatu-quota/collect.py" --configure-claude --apply
 
 La configuración es explícita e idempotente, no sustituye un statusLine personalizado. Guardar una copia privada de `~/.claude/settings.json` antes del apply. Al abrir una sesión interactiva y recibir una respuesta, Claude entrega el JSON al statusLine. Solo se guardan porcentaje usado, renovación y timestamp en `~/.cache/ixatu-herdr/claude-quota.json` (modo 0600); no se guardan prompts, identificadores, credenciales ni la entrada original. Ambas ventanas pueden aparecer de forma independiente. Los datos se marcan stale tras 15 minutos o al vencer su ventana; iniciar una sesión normal para refrescarlos. Después de cambiar de cuenta de Claude, eliminar ese snapshot local para evitar mostrar datos anteriores. Si no se reporta cuota (por ejemplo, en Team), mostrar estado de conexión sin inventar porcentajes. Para desactivar la integración, retirar solo el campo statusLine gestionado de los ajustes de Claude y el snapshot local; no restaurar otros ajustes sobre cambios posteriores.
 
-Cursor muestra el estado de autenticación de su CLI. Su cuota sigue sin una fuente automatizable validada; consultar [dashboard de Cursor](https://cursor.com/dashboard). Los comandos de estado oficiales gestionan su propio acceso. No se consulta una API privada de cuotas ni se leen archivos de autenticación. Sin `--quota`, el indicador se muestra deshabilitado.
+Cursor obtiene el porcentaje `Included` de la vista oficial interactiva `/usage` de Cursor Agent. Validado con CLI `2026.12.02-8b70b6c` y plan Team mensual; solo se muestran ciclos y fechas explícitamente reportados (no se infiere la hora de renovación). Se usa un PTY local acotado (16 s, 64 KiB), en modo `ask`, sin enviar prompts al modelo: solo se confirma `/usage` cuando aparece en el menú oficial. El recolector usa `--trust` exclusivamente sobre su directorio dedicado `~/.cache/ixatu-herdr/cursor-usage-workspace`, privado, vacío y sin symlinks. No se confía en repositorios de trabajo ni se inicia un agente implementador. La CLI podría mantener esa confianza local; no reutilizar ese directorio para otro fin.
+
+La consulta se realiza como máximo cada 10 minutos (también se limita el reintento tras error); la caché privada `~/.cache/ixatu-herdr/cursor-quota.json` se invalida si cambia la cuenta/equipo detectada mediante el comando oficial `status`. Solo guarda una huella de ámbito, timestamps y el porcentaje/ciclo/fecha de renovación; no conserva salida de terminal ni datos de autenticación. Tras 15 minutos o al cruzar el día de renovación, los datos antiguos se marcan stale. Si cambia el formato de la CLI o no se reporta `Included`, se muestra el estado de conexión sin inventar cuota. Consultar el [dashboard de Cursor](https://cursor.com/dashboard) para el detalle de Auto/API y On-Demand. Refresco manual, en WSL:
+
+```bash
+python3 "$APP_HOME/mods/ixatu-quota/collect.py" --refresh-cursor
+```
+
+No se consultan APIs privadas de cuotas ni se leen almacenes de credenciales. Sin `--quota`, el indicador se muestra deshabilitado.
 
 Las implementaciones nuevas se lanzan con DevX v0.6.0 o posterior:
 

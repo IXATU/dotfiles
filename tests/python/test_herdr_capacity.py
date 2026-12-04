@@ -131,5 +131,77 @@ class ClaudeQuotaTests(unittest.TestCase):
             self.assertEqual(json.loads(settings.read_text())['statusLine']['command'], 'custom')
 
 
+class CursorQuotaTests(unittest.TestCase):
+    panel = ("Usage \u2022 Team                                     Resets Dec 6\n"
+             " Monthly plan and on-demand usage\n"
+             " Category        Current             Usage\n"
+             " Included        9% used             █████░░░\n"
+             "   Auto          0% used             ░░░░░░░░\n"
+             "   API           9% used             █████░░░\n"
+             " On-Demand       $0                  ━━━━━━━━━\n"
+             " No personal limit\n Esc to close\n")
+
+    def test_parse_official_panel_and_ansi(self):
+        raw = ("\x1b[32m" + self.panel + "\x1b[0m").encode()
+        w = quota.parse_cursor_usage(quota.terminal_text(raw))
+        self.assertEqual(w, {"status": "available", "used_percent": 9.0, "cycle_label": "month", "reset_label": "Dec 6"})
+        self.assertEqual(quota.parse_cursor_usage(self.panel.replace("Monthly", "Weekly"))["cycle_label"], "week")
+        self.assertEqual(quota.parse_cursor_usage(self.panel.replace("9% used", "0% used"))["used_percent"], 0)
+        for invalid in (self.panel.replace("Included", "Unknown"), self.panel.replace("9% used", "101% used"), self.panel.replace("Dec 6", "Feb 31"), "context usage 9% used", self.panel.replace("Monthly plan and on-demand usage", "Usage stats")):
+            self.assertIsNone(quota.parse_cursor_usage(invalid))
+
+    def test_scope_and_refresh_interval_and_stale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / 'quota.json'
+            now = datetime(2026, 12, 4, 12).timestamp()
+            with patch.object(quota, 'cursor_usage', return_value=quota.parse_cursor_usage(self.panel)) as get:
+                self.assertEqual(quota.read_cursor('scope-a', cache, now)['primary']['used_percent'], 9)
+                self.assertEqual(quota.read_cursor('scope-a', cache, now + 60)['status'], 'available')
+                self.assertEqual(get.call_count, 1)
+                self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
+                get.return_value = None
+                self.assertEqual(quota.read_cursor('scope-a', cache, now + 601)['status'], 'available')
+                self.assertEqual(quota.read_cursor('scope-a', cache, now + 901)['status'], 'stale')
+                self.assertEqual(get.call_count, 2)
+                self.assertEqual(quota.read_cursor('scope-b', cache, now + 902)['status'], 'unavailable')
+                self.assertEqual(get.call_count, 3)
+                self.assertEqual(quota.read_cursor('scope-b', cache, now + 903)['status'], 'unavailable')
+                self.assertEqual(get.call_count, 3)
+                self.assertNotIn('used_percent', cache.read_text())
+
+    def test_refresh_failure_and_reset_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / 'quota.json'
+            now = datetime(2026, 12, 5, 23, 59).timestamp()
+            with patch.object(quota, 'cursor_usage', return_value=quota.parse_cursor_usage(self.panel)) as get:
+                self.assertEqual(quota.read_cursor('scope-a', cache, now)['status'], 'available')
+                self.assertEqual(quota.read_cursor('scope-a', cache, now + 120)['status'], 'stale')
+                self.assertEqual(get.call_count, 1)
+                self.assertEqual(quota.read_cursor('scope-a', cache, now + 120, refresh=True)['status'], 'available')
+                self.assertEqual(get.call_count, 2)
+
+    def test_identity_discards_private_status_fields(self):
+        from subprocess import CompletedProcess
+        raw = json.dumps({'isAuthenticated': True, 'userInfo': {'userId': 12, 'teamId': 34, 'email': 'private@example.test'}, 'accessToken': 'synthetic'})
+        with patch.object(quota.subprocess, 'run', return_value=CompletedProcess([], 0, raw, '')):
+            auth, scope = quota.cursor_identity()
+            self.assertIs(auth, True)
+            self.assertEqual(len(scope), 64)
+            self.assertNotIn('private', scope)
+            self.assertNotIn('synthetic', scope)
+        with patch.object(quota.subprocess, 'run', return_value=CompletedProcess([], 0, '{"isAuthenticated":false}', '')):
+            self.assertEqual(quota.cursor_identity(), (False, None))
+
+    def test_workspace_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / 'scratch'
+            workspace.mkdir(mode=0o700)
+            (workspace / 'not-empty').write_text('synthetic')
+            with patch.object(quota.subprocess, 'Popen') as process:
+                with self.assertRaises(ValueError):
+                    quota.cursor_usage(workspace)
+                process.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
