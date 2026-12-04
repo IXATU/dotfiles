@@ -20,6 +20,109 @@ dc_newer_version() {
 	[[ "$1" != "$2" ]] && [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" == "$1" ]]
 }
 
+dc_tunnel_linux_asset_name() {
+	local version="$1"
+	case "$(uname -m)" in
+	x86_64 | amd64) printf 'tunnel-client-v%s-linux-amd64.zip\n' "$version" ;;
+	aarch64 | arm64) printf 'tunnel-client-v%s-linux-arm64.zip\n' "$version" ;;
+	*) return 1 ;;
+	esac
+}
+
+dc_tunnel_stage_parent_safe() {
+	local parent="$1"
+	[[ -L "$parent" || (-e "$parent" && (! -d "$parent" || ! -O "$parent")) ]] && return 1
+	install -d -m 700 -- "$parent"
+}
+
+dc_tunnel_stage_version() {
+	local version="$1" stage_root candidate stages_parent asset_name tmp json asset_url checksums_url
+	local archive_checksum asset_digest extracted binary_hash staged_version
+	stage_root="$HOME/.local/share/tunnel-client-staged/$version"
+	candidate="$stage_root/tunnel-client"
+	stages_parent="${stage_root%/*}"
+	dc_tunnel_stage_parent_safe "$stages_parent" || return 1
+	if [[ -e "$stage_root" || -L "$stage_root" ]]; then
+		[[ -d "$stage_root" && ! -L "$stage_root" && -O "$stage_root" && -x "$candidate" && ! -L "$candidate" && -f "$stage_root/sha256" && -f "$stage_root/archive.sha256" ]] || return 1
+		(cd "$stage_root" && printf '%s  %s\n' "$(cat sha256)" tunnel-client | sha256sum -c - >/dev/null) || return 1
+		return 0
+	fi
+	command -v gh >/dev/null 2>&1 || return 1
+	command -v curl >/dev/null 2>&1 || return 1
+	command -v jq >/dev/null 2>&1 || return 1
+	command -v sha256sum >/dev/null 2>&1 || return 1
+	command -v unzip >/dev/null 2>&1 || return 1
+	asset_name="$(dc_tunnel_linux_asset_name "$version")" || return 1
+	tmp="$(mktemp -d "$stages_parent/.tunnel-stage.XXXXXXXX")" || return 1
+	json="$tmp/release.json"
+	GH_PROMPT_DISABLED=1 gh api "repos/openai/tunnel-client/releases/tags/v${version}" >"$json" 2>/dev/null || {
+		rm -rf "$tmp"
+		return 1
+	}
+	asset_url="$(jq -r --arg name "$asset_name" '.assets[] | select(.name == $name) | .browser_download_url' "$json")"
+	checksums_url="$(jq -r '.assets[] | select(.name == "SHA256SUMS.txt") | .browser_download_url' "$json")"
+	asset_digest="$(jq -r --arg name "$asset_name" '.assets[] | select(.name == $name) | .digest // empty' "$json")"
+	[[ -n "$asset_url" && -n "$checksums_url" ]] || {
+		rm -rf "$tmp"
+		return 1
+	}
+	if ! curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 120 \
+		"$asset_url" -o "$tmp/$asset_name" ||
+		! curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+			"$checksums_url" -o "$tmp/SHA256SUMS.txt"; then
+		rm -rf "$tmp"
+		return 1
+	fi
+	if [[ -n "$asset_digest" ]]; then
+		[[ "$asset_digest" == sha256:* ]] || {
+			rm -rf "$tmp"
+			return 1
+		}
+		printf '%s  %s\n' "${asset_digest#sha256:}" "$tmp/$asset_name" | sha256sum -c - >/dev/null || {
+			rm -rf "$tmp"
+			return 1
+		}
+	fi
+	archive_checksum="$(awk -v name="$asset_name" '$2 == name { print $1 }' "$tmp/SHA256SUMS.txt")"
+	[[ "$archive_checksum" =~ ^[a-fA-F0-9]{64}$ ]] || {
+		rm -rf "$tmp"
+		return 1
+	}
+	printf '%s  %s\n' "$archive_checksum" "$tmp/$asset_name" | sha256sum -c - >/dev/null || {
+		rm -rf "$tmp"
+		return 1
+	}
+	unzip -Z1 "$tmp/$asset_name" | grep -Fx 'tunnel-client' >/dev/null || {
+		rm -rf "$tmp"
+		return 1
+	}
+	extracted="$tmp/tunnel-client"
+	unzip -p "$tmp/$asset_name" tunnel-client >"$extracted" || {
+		rm -rf "$tmp"
+		return 1
+	}
+	chmod 0755 -- "$extracted"
+	binary_hash="$(sha256sum "$extracted" | awk '{print $1}')"
+	[[ "$binary_hash" =~ ^[a-fA-F0-9]{64}$ ]] || {
+		rm -rf "$tmp"
+		return 1
+	}
+	staged_version="$("$extracted" --version 2>/dev/null | head -n 1 | sed -E 's/^[^0-9]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+	[[ "$staged_version" == "$version" ]] || {
+		rm -rf "$tmp"
+		return 1
+	}
+	install -d -m 700 -- "$tmp/staged"
+	install -m 0755 -- "$extracted" "$tmp/staged/tunnel-client"
+	printf '%s\n' "$binary_hash" >"$tmp/staged/sha256"
+	printf '%s\n' "$archive_checksum" >"$tmp/staged/archive.sha256"
+	if ! mv -nT -- "$tmp/staged" "$stage_root" || [[ -d "$tmp/staged" ]]; then
+		rm -rf "$tmp"
+		return 1
+	fi
+	rm -rf "$tmp"
+}
+
 dc_snapshot() {
 	local dc tunnel
 	dc="$(dc_local_version)"
@@ -95,7 +198,12 @@ update_dc_local() {
 		if ! dc_is_stable_version "$tunnel_latest"; then
 			result_warn "WSL" "Tunnel Client" "Stable upstream release unavailable; installed $tunnel_installed retained"
 		elif dc_newer_version "$tunnel_latest" "$tunnel_installed"; then
-			result_warn "WSL" "Tunnel Client" "Available $tunnel_latest; ACTIVE $tunnel_installed; manual checksum-verified activation required"
+			if dc_tunnel_stage_version "$tunnel_latest"; then
+				tool_snapshot_add "Tunnel Client" "$tunnel_installed" "$tunnel_installed"
+				result_info "WSL" "Tunnel Client" "PREPARED $tunnel_latest; ACTIVE $tunnel_installed; activate manually from a separate terminal"
+			else
+				result_warn "WSL" "Tunnel Client" "Available $tunnel_latest; ACTIVE $tunnel_installed; staging failed; see logs"
+			fi
 		else
 			result_info "WSL" "Tunnel Client" "Installed $tunnel_installed; latest stable $tunnel_latest; unchanged"
 		fi

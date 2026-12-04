@@ -1543,8 +1543,14 @@ PY
 @test "PowerShell WinGet workflow has TSV retry contract and opt-in unknown versions" {
 	local ps1="${DOTFILES_DIR}/scripts/update/update-windows.ps1"
 	grep -Fq 'package_id`tpackage_name`tversion_before`tversion_target`tversion_after`tstatus`texit_code`tduration_seconds`tlog_path`tmessage' "$ps1"
-	grep -q 'ValidateSet("OK", "WARN", "FAIL")' "$ps1"
-	grep -q 'Where-Object { \$_.status -ne "OK" }' "$ps1"
+	grep -q 'ValidateSet("OK", "WARN", "FAIL", "PENDING_RESTART")' "$ps1"
+	grep -q 'Where-Object { \$_.status -eq "FAIL" }' "$ps1"
+	grep -q 'function Test-WinGetSystemRestartPending' "$ps1"
+	grep -q 'function Test-WinGetApplicationRestartCompleteEvidence' "$ps1"
+	grep -q 'TeamViewer.TeamViewer.Host' "$ps1"
+	grep -q 'Get-AppxPackage' "$ps1"
+	grep -q 'function Normalize-WinGetComparableVersion' "$ps1"
+	grep -q 'SelfTestWinGetResilience' "$ps1"
 	grep -q 'Retry failed packages: .*RetryFailedFromTsv' "$ps1"
 	grep -q '\$includeUnknownListArguments = @("upgrade", "--include-unknown"' "$ps1"
 	grep -q 'Update-WinGetInventory .*IncludeUnknownEnabled \$includeUnknownEnabled' "$ps1"
@@ -1804,6 +1810,24 @@ PY
 	[[ "$output" == *"windows-winget-list.log"* ]]
 }
 
+@test "PowerShell WinGet resilience self-test covers restart buckets and retry filter" {
+	local ps1="${DOTFILES_DIR}/scripts/update/update-windows.ps1"
+	local run_dir="${TEST_TEMP_DIR}/winget-resilience-selftest"
+	if command -v powershell.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
+		run powershell.exe -NoProfile -Command 'exit 0'
+		if [[ "$status" -ne 0 ]]; then
+			skip "powershell.exe is present but not runnable in this environment (WSL interop unavailable; status=$status)"
+		fi
+		run powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$ps1")" -RunDir "$(wslpath -w "$run_dir")" -SelfTestWinGetResilience
+	elif command -v pwsh >/dev/null 2>&1; then
+		run pwsh -NoProfile -File "$ps1" -RunDir "$run_dir" -SelfTestWinGetResilience
+	else
+		skip "requires powershell.exe or pwsh"
+	fi
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == *"OK WinGet resilience self-test passed"* ]]
+}
+
 @test "PowerShell WinGet warning presentation shows failed package log and retry command" {
 	local ps1="${DOTFILES_DIR}/scripts/update/update-windows.ps1"
 	local run_dir="${TEST_TEMP_DIR}/winget-presentation-warnings"
@@ -1823,7 +1847,7 @@ PY
 	[[ "$output" == *"Upgrading:"* ]]
 	[[ "$output" == *"WARN failed exit 1618; log:"* ]]
 	[[ "$output" == *"WARN Windows update completed with warnings"* ]]
-	[[ "$output" == *"WinGet: 1 updated, 1 failed"* ]]
+	[[ "$output" == *"WinGet: 1 updated, 0 pending restart, 0 unverified, 1 failed"* ]]
 	[[ "$output" == *"Failed:"* ]]
 	[[ "$output" == *"Pandoc [JohnMacFarlane.Pandoc] exit 1618"* ]]
 	[[ "$output" == *"Retry:"* ]]

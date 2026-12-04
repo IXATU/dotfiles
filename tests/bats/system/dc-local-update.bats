@@ -33,3 +33,14 @@ EOF
   grep -q 'dc_snapshot' "$script"
   ! grep -Eq 'systemctl.*(restart|stop).*ixatu-wsl-mcp' "$DOTFILES_DIR/scripts/update/lib/dc_local.sh"
 }
+
+@test "DC local update stages tunnel-client only without activation or service restarts" {
+  bats_require_minimum_version 1.5.0
+  local lib="$DOTFILES_DIR/scripts/update/lib/dc_local.sh"
+  grep -q 'dc_tunnel_stage_version' "$lib"
+  grep -q 'tunnel-client-v' "$lib"
+  grep -q 'SHA256SUMS.txt' "$lib"
+  run ! grep -q 'dotfiles-tunnel-activate' "$lib"
+  run ! grep -Eq 'systemctl.*(restart|stop).*tunnel' "$lib"
+  [[ -x "$DOTFILES_DIR/bin/dotfiles-tunnel-activate" || -f "$DOTFILES_DIR/bin/dotfiles-tunnel-activate" ]]
+}

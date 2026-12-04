@@ -11,12 +11,27 @@ param(
   [switch]$SelfTestWinGetInventory,
   [switch]$SelfTestWinGetPresentationNoPackages,
   [switch]$SelfTestWinGetPresentationWarnings,
+  [switch]$SelfTestWinGetResilience,
   [switch]$SelfTestLiveLogging
 )
 
+$script:WinGetKnownMsixPackageIds = @(
+  "OpenAI.ChatGPT",
+  "OpenAI.ChatGPT-Desktop",
+  "OpenAI.Codex",
+  "Anthropic.Claude"
+)
+
+$script:WinGetAppxPackageNames = @{
+  "OpenAI.ChatGPT" = "OpenAI.Codex"
+  "OpenAI.ChatGPT-Desktop" = "OpenAI.Codex"
+  "OpenAI.Codex" = "OpenAI.Codex"
+  "Anthropic.Claude" = "Claude"
+}
+
 $ErrorActionPreference = "Continue"
 if ([string]::IsNullOrWhiteSpace($RunDir)) {
-  if ($SelfTestNativeArguments -or $SelfTestWinGetConsoleText -or $SelfTestWinGetPackageResults -or $SelfTestWinGetPackageWorkflow -or $SelfTestWinGetInventory -or $SelfTestWinGetPresentationNoPackages -or $SelfTestWinGetPresentationWarnings -or $SelfTestLiveLogging) {
+  if ($SelfTestNativeArguments -or $SelfTestWinGetConsoleText -or $SelfTestWinGetPackageResults -or $SelfTestWinGetPackageWorkflow -or $SelfTestWinGetInventory -or $SelfTestWinGetPresentationNoPackages -or $SelfTestWinGetPresentationWarnings -or $SelfTestWinGetResilience -or $SelfTestLiveLogging) {
     $RunDir = Join-Path ([System.IO.Path]::GetTempPath()) ("dotfiles-update-native-args-" + [System.Guid]::NewGuid().ToString("N"))
   } else {
     $runRoot = if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
@@ -432,7 +447,7 @@ function Add-WinGetDetailedResult {
     [string]$VersionBefore,
     [string]$VersionTarget,
     [string]$VersionAfter,
-    [ValidateSet("OK", "WARN", "FAIL")][string]$Status,
+    [ValidateSet("OK", "WARN", "FAIL", "PENDING_RESTART")][string]$Status,
     [AllowNull()][object]$ExitCode,
     [int]$DurationSeconds,
     [string]$LogPath,
@@ -614,13 +629,134 @@ function Get-WinGetInstalledVersionFromText {
   return ""
 }
 
+function Test-WinGetKnownMsixPackage {
+  param([string]$PackageId)
+  return ($script:WinGetKnownMsixPackageIds -contains $PackageId)
+}
+
+function Normalize-WinGetComparableVersion {
+  param([string]$PackageId, [string]$Version)
+  if ([string]::IsNullOrWhiteSpace($Version)) { return "" }
+  $normalized = $Version.Trim()
+  if (-not (Test-WinGetKnownMsixPackage $PackageId)) { return $normalized }
+  if ($normalized -match '^([0-9]+\.[0-9]+\.[0-9]+)\.0$') { return $Matches[1] }
+  return $normalized
+}
+
+function Test-WinGetVersionsEquivalent {
+  param([string]$PackageId, [string]$Left, [string]$Right)
+  $leftComparable = Normalize-WinGetComparableVersion $PackageId $Left
+  $rightComparable = Normalize-WinGetComparableVersion $PackageId $Right
+  if ([string]::IsNullOrWhiteSpace($leftComparable) -or [string]::IsNullOrWhiteSpace($rightComparable)) { return $false }
+  return ($leftComparable -eq $rightComparable)
+}
+
+function Test-WinGetSystemRestartPending {
+  param([AllowNull()][object]$ExitCode, [string]$Text)
+  return ("$ExitCode" -in @("3010", "1641"))
+}
+
+function Test-WinGetApplicationRestartCompleteEvidence {
+  param([string]$Text)
+  if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
+  return ($Text -match '(?is)(Successfully installed\.[\s\S]*?Restart the application to complete the update\.|Restart the application to complete the update\.|Se instal[o\u00f3] correctamente\.[\s\S]*?Reinicie la aplicaci[o\u00f3]n para completar la actualizaci[o\u00f3]n\.|Reinicie la aplicaci[o\u00f3]n para completar la actualizaci[o\u00f3]n\.)')
+}
+
+function Test-WinGetMsixPackageRegistered {
+  param([string]$PackageId)
+  if (-not (Test-WinGetKnownMsixPackage $PackageId)) { return $false }
+  if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
+    $appxName = if ($script:WinGetAppxPackageNames.ContainsKey($PackageId)) { $script:WinGetAppxPackageNames[$PackageId] } else { $PackageId }
+    $registered = @(Get-AppxPackage -Name $appxName -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $appxName })
+    if ($registered.Count -gt 0) { return $true }
+  }
+  return $false
+}
+
+function Get-TeamViewerHostInstalledArchitecture {
+  if (-not [string]::IsNullOrWhiteSpace($env:DOTFILES_WINGET_SELFTEST_TEAMVIEWER_ARCH)) {
+    return $env:DOTFILES_WINGET_SELFTEST_TEAMVIEWER_ARCH.Trim()
+  }
+  $candidates = New-Object System.Collections.Generic.List[string]
+  foreach ($key in @(
+    "HKLM:\SOFTWARE\TeamViewer",
+    "HKLM:\SOFTWARE\WOW6432Node\TeamViewer",
+    "HKLM:\SOFTWARE\TeamViewer Host",
+    "HKLM:\SOFTWARE\WOW6432Node\TeamViewer Host"
+  )) {
+    if (-not (Test-Path $key)) { continue }
+    foreach ($valueName in @("InstallationDirectory", "InstallDirectory", "Path")) {
+      $path = (Get-ItemProperty -Path $key -Name $valueName -ErrorAction SilentlyContinue).$valueName
+      if (-not [string]::IsNullOrWhiteSpace($path) -and (Test-Path (Join-Path $path "TeamViewer.exe"))) { [void]$candidates.Add($path.TrimEnd('\')) }
+    }
+  }
+  foreach ($root in @("${env:ProgramFiles(x86)}", ${env:ProgramFiles})) {
+    if ([string]::IsNullOrWhiteSpace($root)) { continue }
+    foreach ($name in @("TeamViewer", "TeamViewer Host")) {
+      $candidate = Join-Path $root $name
+      if (Test-Path (Join-Path $candidate "TeamViewer.exe")) { [void]$candidates.Add($candidate) }
+    }
+  }
+  $resolved = @($candidates | Select-Object -Unique)
+  if ($resolved.Count -eq 0) { return "" }
+  $architectures = New-Object System.Collections.Generic.List[string]
+  foreach ($dir in $resolved) {
+    $normalized = ($dir -replace '\\', '/').ToLowerInvariant()
+    if ($normalized -match 'program files \(x86\)') { [void]$architectures.Add("x86"); continue }
+    if ($normalized -match '/program files/') { [void]$architectures.Add("x64"); continue }
+  }
+  $unique = @($architectures | Select-Object -Unique)
+  if ($unique.Count -eq 1) { return $unique[0] }
+  return ""
+}
+
+function Get-WinGetUpgradeExtraArguments {
+  param([string]$PackageId, [string]$InstalledText = "")
+  $extras = New-Object System.Collections.ArrayList
+  if ([string]::IsNullOrWhiteSpace($PackageId)) { return @() }
+  if (Test-WinGetMsixPackageRegistered $PackageId) {
+    [void]$extras.Add("--installer-type")
+    [void]$extras.Add("msix")
+  } elseif (Test-WinGetKnownMsixPackage $PackageId) {
+    $escaped = [regex]::Escape($PackageId)
+    $pattern = "(?im)^[^\r\n]*$escaped[^\r\n]*\bmsix\b"
+    if ($InstalledText -match $pattern) {
+      [void]$extras.Add("--installer-type")
+      [void]$extras.Add("msix")
+    }
+  }
+  if ($PackageId -eq "TeamViewer.TeamViewer.Host") {
+    $architecture = Get-TeamViewerHostInstalledArchitecture
+    if (-not [string]::IsNullOrWhiteSpace($architecture)) {
+      [void]$extras.Add("--architecture")
+      [void]$extras.Add($architecture.ToLowerInvariant())
+    } else {
+      Write-Verbose "TeamViewer.TeamViewer.Host architecture ambiguous; skipping --architecture"
+    }
+  }
+  return @($extras)
+}
+
+function Get-WinGetResultBuckets {
+  param([object[]]$Rows)
+  $failed = @($Rows | Where-Object { $_.status -eq "FAIL" })
+  $pendingRestart = @($Rows | Where-Object { $_.status -eq "PENDING_RESTART" })
+  $unverified = @($Rows | Where-Object { $_.status -eq "WARN" })
+  return [pscustomobject]@{
+    Failed = $failed
+    PendingRestart = $pendingRestart
+    Unverified = $unverified
+    Retryable = $failed
+  }
+}
+
 function Get-WinGetRetryPlanFromTsv {
   param([string]$Path)
   if (-not (Test-Path $Path)) {
     Add-Result "WARN" "WinGet retry" "retry TSV not found: $Path"
     return @()
   }
-  $rows = @(Import-Csv -Path $Path -Delimiter "`t" -ErrorAction SilentlyContinue | Where-Object { $_.status -ne "OK" })
+  $rows = @(Import-Csv -Path $Path -Delimiter "`t" -ErrorAction SilentlyContinue | Where-Object { $_.status -eq "FAIL" })
   $packages = New-Object System.Collections.ArrayList
   foreach ($row in $rows) {
     if ([string]::IsNullOrWhiteSpace($row.package_id)) { continue }
@@ -806,7 +942,7 @@ function Write-WinGetTrackedToolsSnapshot {
     $result = "unchanged"
     $upgrade = @($upgradeRows | Where-Object { $_.package_id -eq $tool.PackageId } | Select-Object -First 1)
     if ($upgrade.Count -gt 0) {
-      $after = if ([string]::IsNullOrWhiteSpace($upgrade[0].version_after)) { $upgrade[0].version_target } else { $upgrade[0].version_after }
+      $after = if ([string]::IsNullOrWhiteSpace($upgrade[0].version_after)) { $before } else { $upgrade[0].version_after }
       $result = if ($upgrade[0].status -eq "OK" -and $after -ne $before) { "updated" } elseif ($upgrade[0].status -eq "OK") { "unchanged" } else { $upgrade[0].status.ToLowerInvariant() }
     } elseif (($inventory[0].coverage_status -eq "upgradeable" -or $inventory[0].coverage_status -eq "unknown-version") -and $inventory[0].update_selected -eq "true") {
       $after = if ([string]::IsNullOrWhiteSpace($inventory[0].available_version)) { $before } else { $inventory[0].available_version }
@@ -892,10 +1028,11 @@ function Invoke-NativeCaptured {
 }
 
 function Invoke-WinGetPackageUpgrades {
-  param([object[]]$Packages, [bool]$IncludeUnknownEnabled, [bool]$RetryMode)
+  param([object[]]$Packages, [bool]$IncludeUnknownEnabled, [bool]$RetryMode, [string]$InstalledText = "")
   $updated = 0
   $failed = 0
   $warned = 0
+  $pendingRestart = 0
   Write-Host ""
   Write-Host "Upgrading:"
   for ($i = 0; $i -lt $Packages.Count; $i++) {
@@ -903,6 +1040,15 @@ function Invoke-WinGetPackageUpgrades {
     $logName = "windows-winget-upgrade-{0:D3}-{1}.log" -f ($i + 1), (Get-SafeLogToken $package.PackageId)
     $log = Join-Path $LogDir $logName
     $arguments = @("upgrade", "--id", $package.PackageId, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements")
+    $extraArguments = @(Get-WinGetUpgradeExtraArguments -PackageId $package.PackageId -InstalledText $InstalledText)
+    if ($package.PackageId -eq "TeamViewer.TeamViewer.Host" -and $extraArguments -notcontains "--architecture") {
+      $warned++
+      $message = "verification_status=UNVERIFIED; installed architecture ambiguous; upgrade skipped to avoid migration"
+      Add-WinGetDetailedResult $package.PackageId $package.PackageName $package.CurrentVersion $package.AvailableVersion "" "WARN" $null 0 $log $message
+      Add-Result "WARN" "WinGet package $($package.PackageName) [$($package.PackageId)]" $message
+      continue
+    }
+    $arguments += $extraArguments
     if ($IncludeUnknownEnabled) { $arguments += "--include-unknown" }
     Write-Host ("  [{0}/{1}] {2} [{3}]" -f ($i + 1), $Packages.Count, $package.PackageName, $package.PackageId)
     Write-Host ("        {0} -> {1}" -f $package.CurrentVersion, $package.AvailableVersion)
@@ -915,7 +1061,9 @@ function Invoke-WinGetPackageUpgrades {
     $versionAfter = ""
     $status = "OK"
     $message = "updated successfully"
-    if ($code -ne 0) {
+    $systemRestartPending = Test-WinGetSystemRestartPending $code $content
+    $applicationRestartEvidence = Test-WinGetApplicationRestartCompleteEvidence $content
+    if (($code -ne 0) -and (-not $systemRestartPending)) {
       $status = "FAIL"
       $failed++
       $message = Get-WinGetKnownMessage $code $content
@@ -924,25 +1072,36 @@ function Invoke-WinGetPackageUpgrades {
       $verify = Invoke-NativeCaptured ("windows-winget-verify-{0:D3}-{1}.log" -f ($i + 1), (Get-SafeLogToken $package.PackageId)) "winget" @("list", "--id", $package.PackageId, "--exact") "utf8"
       Write-Verbose "Verification log: $($verify.LogPath)"
       $versionAfter = Get-WinGetInstalledVersionFromText $verify.Content $package.PackageId
-      if ([string]::IsNullOrWhiteSpace($versionAfter)) {
-        $versionAfter = $package.AvailableVersion
-        $status = "WARN"
-        $warned++
-        $message = "verification_status=WARN; could not parse final installed version; expected $($package.AvailableVersion)"
-        Write-Host ("        WARN verification ambiguous; log: {0}" -f $log)
-      } elseif ($versionAfter -ne $package.AvailableVersion) {
-        $status = "WARN"
-        $warned++
-        $message = "verification_status=WARN; installed version $versionAfter differs from target $($package.AvailableVersion)"
-        Write-Host ("        WARN verification ambiguous; log: {0}" -f $log)
-      } else {
+      if (Test-WinGetVersionsEquivalent $package.PackageId $versionAfter $package.AvailableVersion) {
         $updated++
         Write-Host ("        OK updated in {0}s" -f $elapsed)
+      } elseif ($systemRestartPending) {
+        $status = "PENDING_RESTART"
+        $pendingRestart++
+        $message = "verification_status=PENDING_RESTART; installer exit $code requires reboot (3010/1641); active $versionAfter expected $($package.AvailableVersion)"
+        Write-Host ("        WARN pending restart; stale until reboot; log: {0}" -f $log)
+      } elseif ($applicationRestartEvidence -and "$code" -eq "0") {
+        $status = "PENDING_RESTART"
+        $pendingRestart++
+        $message = "verification_status=PENDING_RESTART; restart application to complete registration; expected $($package.AvailableVersion)"
+        Write-Host ("        WARN pending application restart; log: {0}" -f $log)
+      } elseif ([string]::IsNullOrWhiteSpace($versionAfter)) {
+        $status = "WARN"
+        $warned++
+        $message = "verification_status=UNVERIFIED; could not parse final installed version; expected $($package.AvailableVersion)"
+        Write-Host ("        WARN verification ambiguous; log: {0}" -f $log)
+      } else {
+        $status = "WARN"
+        $warned++
+        $message = "verification_status=UNVERIFIED; installed version $versionAfter differs from target $($package.AvailableVersion)"
+        Write-Host ("        WARN verification ambiguous; log: {0}" -f $log)
       }
     }
     Add-WinGetDetailedResult $package.PackageId $package.PackageName $package.CurrentVersion $package.AvailableVersion $versionAfter $status $code $elapsed $log $message
     if ($status -eq "OK") {
       Add-Result "OK" "WinGet package $($package.PackageName) [$($package.PackageId)]" "$($package.CurrentVersion) -> $versionAfter; log: $log"
+    } elseif ($status -eq "PENDING_RESTART") {
+      Add-Result "WARN" "WinGet package $($package.PackageName) [$($package.PackageId)]" "$($package.CurrentVersion) -> $($package.AvailableVersion); $message; log: $log"
     } elseif ($status -eq "WARN") {
       Add-Result "WARN" "WinGet package $($package.PackageName) [$($package.PackageId)]" "$($package.CurrentVersion) -> $versionAfter; $message; log: $log"
     } else {
@@ -953,6 +1112,7 @@ function Invoke-WinGetPackageUpgrades {
     Planned = $Packages.Count
     Updated = $updated
     Warned = $warned
+    PendingRestart = $pendingRestart
     Failed = $failed
     Skipped = 0
     RetryMode = $RetryMode
@@ -962,14 +1122,14 @@ function Invoke-WinGetPackageUpgrades {
 function Write-WinGetPackageSummary {
   param([object]$Summary)
   $rows = @(Import-Csv -Path $WinGetResultFile -Delimiter "`t" -ErrorAction SilentlyContinue)
-  $nonOk = @($rows | Where-Object { $_.status -ne "OK" })
-  $status = if ($nonOk.Count -eq 0) { "OK" } else { "WARN" }
+  $buckets = Get-WinGetResultBuckets $rows
+  $status = if (($buckets.Failed.Count + $buckets.PendingRestart.Count + $buckets.Unverified.Count) -eq 0) { "OK" } else { "WARN" }
   Write-Host ""
   Write-Host "==> WinGet package summary"
   if ($Summary.RetryMode) {
-    Write-Host ("{0} {1} planned, {2} updated, {3} still failed" -f $status, $Summary.Planned, $Summary.Updated, $nonOk.Count)
+    Write-Host ("{0} {1} planned, {2} updated, {3} still failed" -f $status, $Summary.Planned, $Summary.Updated, $buckets.Failed.Count)
   } else {
-    Write-Host ("{0} {1} planned, {2} updated, {3} failed, {4} skipped" -f $status, $Summary.Planned, $Summary.Updated, $nonOk.Count, $Summary.Skipped)
+    Write-Host ("{0} {1} planned, {2} updated, {3} pending restart, {4} unverified, {5} failed, {6} skipped" -f $status, $Summary.Planned, $Summary.Updated, $buckets.PendingRestart.Count, $buckets.Unverified.Count, $buckets.Failed.Count, $Summary.Skipped)
   }
   $updatedRows = @($rows | Where-Object { $_.status -eq "OK" })
   if ($updatedRows.Count -gt 0) {
@@ -979,10 +1139,10 @@ function Write-WinGetPackageSummary {
       Write-Host ("  OK {0} {1} -> {2}" -f $row.package_name, $row.version_before, $row.version_after)
     }
   }
-  if ($nonOk.Count -gt 0) {
+  if ($buckets.Failed.Count -gt 0) {
     Write-Host ""
     Write-Host "Failed:"
-    foreach ($row in $nonOk) {
+    foreach ($row in $buckets.Failed) {
       $target = if ([string]::IsNullOrWhiteSpace($row.version_target)) { $row.version_after } else { $row.version_target }
       Write-Host ("  WARN {0} {1} -> {2} exit {3}" -f $row.package_name, $row.version_before, $target, $row.exit_code)
       Write-Host ("    message: {0}" -f $row.message)
@@ -990,13 +1150,31 @@ function Write-WinGetPackageSummary {
     Write-Host ""
     Write-Host ("Retry failed packages: .\scripts\update\update-windows.ps1 -RetryFailedFromTsv `"{0}`"" -f $WinGetResultFile)
   }
+  if ($buckets.PendingRestart.Count -gt 0) {
+    Write-Host ""
+    Write-Host "Pending restart:"
+    foreach ($row in $buckets.PendingRestart) {
+      $target = if ([string]::IsNullOrWhiteSpace($row.version_target)) { $row.version_after } else { $row.version_target }
+      Write-Host ("  WARN {0} {1} -> {2} exit {3}" -f $row.package_name, $row.version_before, $target, $row.exit_code)
+      Write-Host ("    message: {0}" -f $row.message)
+    }
+  }
+  if ($buckets.Unverified.Count -gt 0) {
+    Write-Host ""
+    Write-Host "Unverified:"
+    foreach ($row in $buckets.Unverified) {
+      $target = if ([string]::IsNullOrWhiteSpace($row.version_after)) { $row.version_target } else { $row.version_after }
+      Write-Host ("  WARN {0} {1} -> {2} exit {3}" -f $row.package_name, $row.version_before, $target, $row.exit_code)
+      Write-Host ("    message: {0}" -f $row.message)
+    }
+  }
   Write-Host "WinGet package results: $WinGetResultFile"
 }
 
 function Set-WinGetConsoleSummary {
   param([object]$Summary)
   $rows = @(Import-Csv -Path $WinGetResultFile -Delimiter "`t" -ErrorAction SilentlyContinue)
-  $nonOk = @($rows | Where-Object { $_.status -ne "OK" })
+  $buckets = Get-WinGetResultBuckets $rows
   if (Test-Path $WinGetInventoryFile) {
     $inventoryRows = @(Import-Csv -Path $WinGetInventoryFile -Delimiter "`t" -ErrorAction SilentlyContinue)
     Write-TsvNoBom -Path $WinGetSnapshotFile -Lines @("tool`tpackage_id`tversion_before`tversion_after`tresult")
@@ -1005,9 +1183,11 @@ function Set-WinGetConsoleSummary {
   $script:WinGetConsoleSummary = [pscustomobject]@{
     Planned = $Summary.Planned
     Updated = $Summary.Updated
-    Failed = $nonOk.Count
+    PendingRestart = $buckets.PendingRestart.Count
+    Unverified = $buckets.Unverified.Count
+    Failed = $buckets.Failed.Count
     NoPackages = $false
-    FailedRows = $nonOk
+    FailedRows = $buckets.Failed
     RetryMode = $Summary.RetryMode
   }
 }
@@ -1049,7 +1229,7 @@ function Get-WinGetSummaryResultColor {
   switch ($text) {
     "unchanged" { return "" }
     { $_ -in @("updated", "installed") } { return "Green" }
-    { $_ -in @("warn", "warning", "skipped", "unknown", "ambiguous") } { return "Yellow" }
+    { $_ -in @("warn", "warning", "skipped", "unknown", "ambiguous", "pending-restart", "pending_restart") } { return "Yellow" }
     { $_ -in @("fail", "failed", "error") } { return "Red" }
     default {
       if (($text -like "*unknown*") -or ($text -like "*ambiguous*") -or ($text -like "*warn*") -or ($text -like "*skipped*")) { return "Yellow" }
@@ -1072,7 +1252,8 @@ function Test-WinGetSummaryResultColorContract {
     @{ Result = "fail"; Color = "Red" },
     @{ Result = " failed "; Color = "Red" },
     @{ Result = "error"; Color = "Red" },
-    @{ Result = "pending"; Color = "" }
+    @{ Result = "pending"; Color = "" },
+    @{ Result = "pending-restart"; Color = "Yellow" }
   )
   foreach ($case in $cases) {
     $actual = Get-WinGetSummaryResultColor $case.Result
@@ -1111,6 +1292,9 @@ function Get-WinGetManagedInventoryDisplayRows {
         if ($resultRow.status -eq "OK") {
           $after = if ([string]::IsNullOrWhiteSpace($resultRow.version_after)) { $resultRow.version_target } else { $resultRow.version_after }
           $result = "updated"
+        } elseif ($resultRow.status -eq "PENDING_RESTART") {
+          $after = if ([string]::IsNullOrWhiteSpace($resultRow.version_after)) { $before } else { $resultRow.version_after }
+          $result = "pending-restart"
         } elseif ($resultRow.status -eq "FAIL") {
           $after = if ([string]::IsNullOrWhiteSpace($resultRow.version_after)) { $before } else { $resultRow.version_after }
           $result = "failed"
@@ -1128,6 +1312,9 @@ function Get-WinGetManagedInventoryDisplayRows {
         if ($resultRow.status -eq "OK") {
           $after = if ([string]::IsNullOrWhiteSpace($resultRow.version_after)) { $row.installed_version } else { $resultRow.version_after }
           $result = "updated"
+        } elseif ($resultRow.status -eq "PENDING_RESTART") {
+          $after = if ([string]::IsNullOrWhiteSpace($resultRow.version_after)) { $before } else { $resultRow.version_after }
+          $result = "pending-restart"
         } elseif ($resultRow.status -eq "FAIL") {
           $after = if ([string]::IsNullOrWhiteSpace($resultRow.version_after)) { $before } else { $resultRow.version_after }
           $result = "failed"
@@ -1175,7 +1362,9 @@ function Write-WindowsSemanticSummary {
   } elseif ($script:WinGetConsoleSummary.NoPackages) {
     Write-Host "WinGet: no packages to upgrade"
   } else {
-    Write-Host ("WinGet: {0} updated, {1} failed" -f $script:WinGetConsoleSummary.Updated, $script:WinGetConsoleSummary.Failed)
+    $pending = if ($null -ne $script:WinGetConsoleSummary.PendingRestart) { $script:WinGetConsoleSummary.PendingRestart } else { 0 }
+    $unverified = if ($null -ne $script:WinGetConsoleSummary.Unverified) { $script:WinGetConsoleSummary.Unverified } else { 0 }
+    Write-Host ("WinGet: {0} updated, {1} pending restart, {2} unverified, {3} failed" -f $script:WinGetConsoleSummary.Updated, $pending, $unverified, $script:WinGetConsoleSummary.Failed)
   }
 
   if (-not [string]::IsNullOrWhiteSpace($script:WslConsoleSummary)) {
@@ -1432,6 +1621,47 @@ if ($SelfTestWinGetPresentationWarnings) {
   exit 0
 }
 
+if ($SelfTestWinGetResilience) {
+  Write-Host "Dotfiles Windows update WinGet resilience self-test"
+  Write-Host "Run directory: $RunDir"
+  $installed = @(
+    "Name                         Id                         Version   Source"
+    "--------------------------------------------------------------------------"
+    "ChatGPT                      OpenAI.ChatGPT             1.0.0.0   msix winget"
+    "TeamViewer Host              TeamViewer.TeamViewer.Host 15.70.7   winget"
+  ) -join [Environment]::NewLine
+  $oAcute = [string]([char]0x00f3)
+  $spanishAppRestart = "Se instal${oAcute} correctamente. Reinicie la aplicaci${oAcute}n para completar la actualizaci${oAcute}n."
+  $englishAppRestart = "Successfully installed. Restart the application to complete the update."
+  $msixArgs = @(Get-WinGetUpgradeExtraArguments -PackageId "OpenAI.ChatGPT" -InstalledText $installed)
+  $env:DOTFILES_WINGET_SELFTEST_TEAMVIEWER_ARCH = "x64"
+  $teamArgs = @(Get-WinGetUpgradeExtraArguments -PackageId "TeamViewer.TeamViewer.Host" -InstalledText $installed)
+  Remove-Item Env:DOTFILES_WINGET_SELFTEST_TEAMVIEWER_ARCH -ErrorAction SilentlyContinue
+  if ((-not (Test-WinGetVersionsEquivalent "OpenAI.ChatGPT" "1.2025.131.0" "1.2025.131")) -or
+      (Test-WinGetVersionsEquivalent "JohnMacFarlane.Pandoc" "3.8.0" "3.8.0.0") -or
+      (Test-WinGetVersionsEquivalent "OpenAI.ChatGPT" "1.2025.131" "1.2025.1310") -or
+      ($msixArgs -notcontains "--installer-type") -or ($teamArgs -notcontains "--architecture") -or
+      (-not (Test-WinGetSystemRestartPending 3010 "")) -or
+      (Test-WinGetSystemRestartPending 1603 $spanishAppRestart) -or
+      (-not (Test-WinGetApplicationRestartCompleteEvidence $spanishAppRestart)) -or
+      (-not (Test-WinGetApplicationRestartCompleteEvidence $englishAppRestart))) {
+    Write-Host "WARN WinGet resilience self-test failed"
+    exit 70
+  }
+  Add-WinGetDetailedResult "Example.Fail" "Fail Tool" "1.0" "2.0" "" "FAIL" 1618 2 "logs/fail.log" "failed"
+  Add-WinGetDetailedResult "Example.Restart" "Restart Tool" "1.0" "2.0" "1.0" "PENDING_RESTART" 3010 3 "logs/restart.log" "restart evidence"
+  Add-WinGetDetailedResult "Example.Warn" "Warn Tool" "1.0" "2.0" "1.0" "WARN" 0 3 "logs/warn.log" "unverified"
+  $retry = @(Get-WinGetRetryPlanFromTsv $WinGetResultFile)
+  $buckets = Get-WinGetResultBuckets @(Import-Csv -Path $WinGetResultFile -Delimiter "`t")
+  if (($retry.Count -ne 1) -or ($retry[0].PackageId -ne "Example.Fail") -or ($buckets.Failed.Count -ne 1) -or ($buckets.PendingRestart.Count -ne 1) -or ($buckets.Unverified.Count -ne 1)) {
+    Write-Host "WARN WinGet resilience buckets/retry failed"
+    exit 70
+  }
+  Add-Result "OK" "WinGet resilience self-test" "classification helpers passed"
+  Write-Host "OK WinGet resilience self-test passed"
+  exit 0
+}
+
 if ($SelfTestWinGetConsoleText) {
   $shade = [string]([char]0x2592)
   $block = [string]([char]0x2588)
@@ -1530,7 +1760,7 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
     Add-Result "OK" "WinGet packages" "no packages to upgrade"
     Write-WinGetNoPackages -ElapsedSeconds $packageListElapsed
   } else {
-    $winGetSummary = Invoke-WinGetPackageUpgrades -Packages $packages -IncludeUnknownEnabled $includeUnknownEnabled -RetryMode $retryMode
+    $winGetSummary = Invoke-WinGetPackageUpgrades -Packages $packages -IncludeUnknownEnabled $includeUnknownEnabled -RetryMode $retryMode -InstalledText $installedPackageText
     Set-WinGetConsoleSummary -Summary $winGetSummary
   }
 } else {

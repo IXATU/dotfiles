@@ -400,10 +400,22 @@ verified activation: DC 0.x accepts only patches within the same minor; DC 1+
 accepts minor/patch updates within the same major. Other versions remain
 `PREPARED` / `ACTIVATION_PENDING`. `DOTFILES_MCP_AUTO_ACTIVATE=0` disables automatic
 activation of both local MCPs (DC staging and version checks continue).
-The snapshot reports the active version after successful activation. Tunnel
-Client remains a separate manual, checksum-verified update; its shared binary
-is never overwritten. Network/activation failures warn and leave the global
-updater running. Activation logs live beside the existing per-run tool logs.
+The snapshot reports the active version after successful DC activation. Tunnel
+Client is only **staged** during update (exact `tunnel-client-v<version>-linux-{amd64,arm64}.zip`, `SHA256SUMS.txt`,
+`unzip` extract); the updater never swaps `~/.local/bin/tunnel-client` or restarts
+services. Activate from an independent WSL terminal via the repo binary (Chezmoi
+symlink not required):
+
+```bash
+/path/to/dotfiles/bin/dotfiles-tunnel-activate --status
+/path/to/dotfiles/bin/dotfiles-tunnel-activate 0.0.22        # dry-run
+/path/to/dotfiles/bin/dotfiles-tunnel-activate 0.0.22 --apply
+```
+
+`--apply` restarts `ixatu-wsl-mcp.service` and `ixatu-azure-mcp-pilot.service`,
+then verifies `http://127.0.0.1:49187/readyz`, `http://127.0.0.1:49188/readyz`,
+and `/proc/MainPID/exe` tunnel versions. Staging failures warn and leave the
+global updater running.
 
 #### Verified activation
 
