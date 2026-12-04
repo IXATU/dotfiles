@@ -65,11 +65,17 @@ For agents directed to run Playwright in WSL, prefer the shared `playwright-dock
 
 By default, launch IXATU implementation agents in native Herdr using DevX
 `agents launch`, from the project's canonical space and the exact linked
-worktree assigned to the task. Run at most two local tasks concurrently.
-Do not open Cursor IDE automatically. Confirm native visibility before starting
+worktree assigned to the task. There is no fixed ceiling on concurrent local
+agents: before starting another implementation, check machine CPU/RAM quotas
+(Capacity and host load) and coordinate with operators so tasks stay within
+budget. Autonomy by Default: use DevX native BUILD profile for validated corporate linked worktrees; preserve managed security policies and separate sensitive/PROD gates. Use one writer per linked worktree; never share a worktree across
+parallel implementers. Do not open Cursor IDE automatically. Confirm native
+visibility (real terminal and process, plus Core agent status where supported) before starting
 implementation; report **HOLD** if it cannot be confirmed, unless the user
-explicitly authorizes a fallback. Clean up only tabs owned by the task after
-its work is complete; preserve all other tabs and running work.
+explicitly authorizes a fallback. For Cursor in Herdr desktop tabs, install the
+opt-in OSC 7501 hooks in [docs/HERDR_NATIVE.md](../docs/HERDR_NATIVE.md); the
+legacy TUI `herdr` integration remains separate. Clean up only tabs owned by
+the task after its work is complete; preserve all other tabs and running work.
 
 ## 4. Project-specific delegation
 

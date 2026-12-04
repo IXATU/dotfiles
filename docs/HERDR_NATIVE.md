@@ -55,6 +55,21 @@ uv run --project ~/projects/devx --locked devx agents launch \
   codex /ruta/absoluta/al/worktree --name 'Codex #issue' --prompt 'Encargo'
 ```
 
-Un space por proyecto, una pestaña por tarea, un escritor por worktree, máximo dos agentes locales activos. Comprobar la ubicación y el proceso (no confundir un estado de App con una prueba de éxito). Limpiar únicamente la pestaña propia tras completar el trabajo. No abrir Cursor IDE salvo petición expresa. Fallback sin visibilidad solo con aprobación explícita. Ver [DevX native launch](https://github.com/IXATU/devx/blob/main/docs/runbooks/herdr-native-launch.md).
+Un space por proyecto, una pestaña por tarea, un escritor por worktree. No hay un máximo fijo de agentes locales: antes de lanzar otro implementador, revisar cuotas CPU/RAM (Capacity y carga del host) y coordinar con el operador. Comprobar la ubicación, el proceso y el estado Core (`hc get`, `reported`/`status`; no confundir el nombre de pestaña con éxito). Limpiar únicamente la pestaña propia tras completar el trabajo. No abrir Cursor IDE salvo petición expresa. Fallback sin visibilidad solo con aprobación explícita. Ver [DevX native launch](https://github.com/IXATU/devx/blob/main/docs/runbooks/herdr-native-launch.md).
+
+### Cursor → Core (OSC 7501, opt-in)
+
+El CLI de Cursor no emite OSC 7501 de forma nativa; Herdr Core solo lista agentes que lo reportan ([herdr-app#98](https://github.com/herdrdev/herdr-app/issues/98)). La integración TUI `herdr integration install cursor` (`~/.cursor/herdr-agent-state.sh`) sigue sirviendo al terminal Herdr clásico y **no** sustituye esto.
+
+Instalación versionada, preview por defecto (no toca Codex/Claude ni las cuotas de Capacity):
+
+```bash
+cd ~/dotfiles
+make install-herdr-cursor-status
+make install-herdr-cursor-status APPLY=1
+# opcional: BACKUP=… explícito; si se omite, apply guarda copia en ~/.local/state/ixatu-herdr/cursor-status-<ts>/
+```
+
+Copia `config/herdr/cursor-status/herdr-desktop-status.sh` a `~/.cursor/` y **añade** entradas en `~/.cursor/hooks.json` sin sustituir `sessionStart` ni otros hooks existentes. Solo eventos observados: `sessionStart`→`idle`, `beforeSubmitPrompt`→`working`, `stop`→`idle`, `sessionEnd`→`clear`. Guard `HC_TERMINAL_ID`; secuencia `OSC 7501` con `app=cursor-agent` hacia `/dev/tty`; si Cursor ejecuta el hook sin terminal de control, se resuelve el PTY de salida del terminal vivo registrado por `hc get`, comprobando identidad y propietario. Sin hooks de aprobación, sin estados `blocked`/`done` inventados, sin leer transcripciones. Repetir el apply es idempotente; sesiones Cursor ya abiertas requieren reinicio para cargar hooks. En WSL dentro de pestañas Herdr desktop; fuera de Herdr el script no hace nada. Limitación conocida: en Windows nativo el hook puede necesitar adjuntar a la consola del terminal (ver el hilo #98); este paquete cubre el flujo WSL validado en IXATU. Comprobado en Core 0.1.23 y Cursor CLI 2026.12.02: los hooks se ejecutan sin terminal de control y el fallback PTY entrega el estado nativo.
 
 El actual `dotfiles-update` sigue manteniendo el TUI antiguo; no fuerza actualizaciones del nuevo App/Core ni de mods fijados. Revisar nuevas versiones conjuntamente antes de actualizar. FancyZones y cuotas de otros proveedores son mejoras posteriores, no dependencias de este cockpit inicial.
