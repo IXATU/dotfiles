@@ -85,6 +85,13 @@ install-herdr:
 install-herdr-native:
 	@bash $(DOTFILES_DIR)/scripts/install-herdr-native.sh $(if $(filter 1 true yes on,$(APPLY)),--apply,--dry-run)
 
+.PHONY: install-herdr-cursor-status
+# Opt-in Cursor OSC 7501 hooks for Herdr desktop agent visibility (WSL).
+install-herdr-cursor-status:
+	@bash $(DOTFILES_DIR)/scripts/install-herdr-cursor-status.sh \
+		$(if $(filter 1 true yes on,$(APPLY)),--apply,--dry-run) \
+		$(if $(BACKUP),--backup $(BACKUP),)
+
 .PHONY: install-claude-code install-ai-workspace
 
 # Explicit native stable bootstrap; a working Claude installation is preserved.
