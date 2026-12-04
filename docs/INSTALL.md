@@ -66,7 +66,12 @@ make install-dotfiles DOTFILES_APPLY=1
 make ai-cursor-check
 ```
 
-### Herdr (runtime de agentes, opt-in)
+### Herdr Native (cockpit recomendado en IXATU)
+
+App Windows + Core WSL: ver [Herdr Native](HERDR_NATIVE.md). El target
+`make install-herdr-native` muestra el plan; `APPLY=1` instala el Core fijado.
+
+### Herdr (TUI anterior, fallback explícito, opt-in)
 
 `make install-herdr` instala Herdr con su instalador oficial verificado o
 actualiza una instalación directa existente, fuerza el canal `stable` y

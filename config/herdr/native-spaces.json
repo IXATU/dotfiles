@@ -1,0 +1,9 @@
+[
+  {"name": "Tools", "folder": "~"},
+  {"name": "Dotfiles", "folder": "~/dotfiles"},
+  {"name": "DevX", "folder": "~/projects/devx"},
+  {"name": "Operations", "folder": "~/projects/ixatu-operations"},
+  {"name": "BackOffice", "folder": "~/projects/ixatu-backoffice"},
+  {"name": "Market Data", "folder": "~/projects/energy-market-data"},
+  {"name": "Billing", "folder": "~/projects/energy-billing-automation"}
+]

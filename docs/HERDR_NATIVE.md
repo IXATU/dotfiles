@@ -1,0 +1,38 @@
+# Herdr Native - cockpit de ingeniería IXATU
+
+App Windows 0.1.20 y Core 0.1.23 en Windows y WSL, probados en PC-IXATU-08. El TUI anterior (`herdr`, `ixatu-day`) es un runtime independiente: conservarlo solo como fallback explícito. No ejecutar ambos cockpits por defecto. Las tareas diarias anteriores se pueden ejecutar manualmente en Tools; no arrancamos tareas ni DC al crear spaces. No hay un servidor, túnel o MCP nuevo. El conjunto nativo de spaces de la máquina `wsl` constituye el cockpit engineering; App/Core no reutiliza la sesión TUI `ixatu`.
+
+## Instalación inicial (opt-in)
+
+1. En WSL, `cd ~/dotfiles; make install-herdr-native` y, tras revisar, `make install-herdr-native APPLY=1`. No requiere sudo. Se conserva Core 0.1.23; versiones distintas requieren revisión.
+2. En Windows, comprobar la política de ejecución corporativa. El script versionado `scripts/install-herdr-native.ps1` admite `-Apply -Register -Distro Ubuntu` (sin parámetros: preview; `-Register`: también inspecciona el registro). Ejecútalo bajo la política vigente, sin modificarla. Si no permite scripts, el operador puede usar el procedimiento oficial aprobado: `irm https://releases.herdr.dev/app/install.ps1 | iex` en PowerShell; comprobar App y Core y registrar una sola vez si falta: `hc machine add --via 'wsl.exe -d Ubuntu -e sh -c' --name wsl`. Verifica `hc machine ls` y `hc exec --on wsl 'hostname; hc --version'`. El instalador oficial revisa checksums; no equivalen a una firma independiente. No actualizar automáticamente a versiones no validadas.
+3. Abrir Herdr App desde Inicio. En WSL, ejecutar `python3 scripts/herdr-native.py --configure` y, tras revisar, añadir `--apply`. Conserva los spaces existentes y crea únicamente los ausentes; fusiona `telemetry=false` sin sustituir el resto de settings. `--app` y `--app-home` permiten rutas explícitas. Revisar la distribución y los nombres en `config/herdr/native-spaces.json`. Cerrar/reabrir la App no detiene los agentes del Core.
+4. Capacity usa cuatro fuentes MIT fijadas en `config/herdr/capacity/sources.json` y parches/layout derivados del WSK Apache-2.0 `3a5482b6c6b24af9cec2d037890104513c704e91` (licencias conservadas). Son código de confianza, no sandboxed: Git Graph observacional, CI/Pipelines via `gh` con la identidad WSL existente, Monitor procfs. No introducir credenciales nuevas. No instalar mods de licencia no verificada.
+
+```bash
+# WSL: usar la ruta real de App Home; ejemplo para la torre.
+APP_HOME=/mnt/c/Users/IXATU-08/.config/herdr-app
+# Preview obtiene los commits fijados en un directorio temporal.
+python3 scripts/herdr-capacity.py --app-home "$APP_HOME" --quota
+# Cerrar solo la App antes de aplicar; Core y agentes pueden seguir activos.
+mkdir -p -m 700 ~/.local/state/ixatu-herdr
+python3 scripts/herdr-capacity.py --app-home "$APP_HOME" --quota --apply \
+  --backup "$HOME/.local/state/ixatu-herdr/capacity-$(date +%Y%m%d-%H%M%S)"
+```
+
+Abrir Herdr, elegir Capacity desde la paleta. Validar `herdr-app status` y `herdr-app ls` desde Windows. `--sources` permite reutilizar clones locales fijados. El perfil no copia settings, claves, sesiones ni datos privados. El backup privado contiene los bytes anteriores y un manifiesto de hashes/archivos nuevos: para restaurar, cerrar App, revisar hashes del estado instalado, restaurar solo esos archivos o eliminar solo los nuevos del manifiesto; no tocar otras preferencias ni Core. Guardar backups fuera de Git. Repetir el mismo apply no duplica assets. `DRY_RUN=1` fuerza preview.
+
+## Cuotas y agentes
+
+`--quota` habilita el indicador local de Codex: lee de forma acotada los últimos eventos token_count/rate_limits, devuelve solo porcentajes de cuota restante, renovación y antigüedad. No lee archivos de autenticación ni consulta red. Pasados 15 minutos o al vencer una ventana, se marca stale. Cursor y Claude quedan unavailable hasta disponer de una fuente de cuota verificable; no estimar tokens restantes. No trasladar el mod personal de licencia no verificada. Sin `--quota`, el indicador se muestra deshabilitado.
+
+Las implementaciones nuevas se lanzan con DevX v0.6.0 o posterior:
+
+```bash
+uv run --project ~/projects/devx --locked devx agents launch \
+  codex /ruta/absoluta/al/worktree --name 'Codex #issue' --prompt 'Encargo'
+```
+
+Un space por proyecto, una pestaña por tarea, un escritor por worktree, máximo dos agentes locales activos. Comprobar la ubicación y el proceso (no confundir un estado de App con una prueba de éxito). Limpiar únicamente la pestaña propia tras completar el trabajo. No abrir Cursor IDE salvo petición expresa. Fallback sin visibilidad solo con aprobación explícita. Ver [DevX native launch](https://github.com/IXATU/devx/blob/main/docs/runbooks/herdr-native-launch.md).
+
+El actual `dotfiles-update` sigue manteniendo el TUI antiguo; no fuerza actualizaciones del nuevo App/Core ni de mods fijados. Revisar nuevas versiones conjuntamente antes de actualizar. FancyZones y cuotas de otros proveedores son mejoras posteriores, no dependencias de este cockpit inicial.
