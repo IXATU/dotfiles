@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Checksum-verified tunnel-client activation; service restarts only on explicit --apply.
+set -euo pipefail
+umask 077
+mode=dry-run
+version=
+dc_service=ixatu-wsl-mcp.service
+azure_service=ixatu-azure-mcp-pilot.service
+dc_health='http://127.0.0.1:49187/readyz'
+azure_health='http://127.0.0.1:49188/readyz'
+for_arg_mode=0
+while (($#)); do
+	case "$1" in
+	--help | -h)
+		cat <<'HELP'
+Usage: dotfiles-tunnel-activate [--status|--dry-run|--apply] [VERSION]
+Default: read-only status, or preflight/dry-run when VERSION is supplied.
+VERSION must be exact stable semver. --apply replaces ~/.local/bin/tunnel-client
+atomically and restarts ixatu-wsl-mcp.service and ixatu-azure-mcp-pilot.service.
+Run --apply from an independent WSL terminal, not from inside either service cgroup.
+Readiness requires HTTP 200 on 49187 and 49188 and matching /proc/MainPID/exe versions.
+Invoke from the repo: /path/to/dotfiles/bin/dotfiles-tunnel-activate (no Chezmoi required).
+Failed candidates remain staged. Agents test only with fixtures.
+HELP
+		exit 0
+		;;
+	--apply | --dry-run | --status)
+		((for_arg_mode == 0)) || {
+			echo 'ERROR: conflicting modes' >&2
+			exit 1
+		}
+		mode="${1#--}"
+		for_arg_mode=1
+		;;
+	--updater-apply | --health-url)
+		echo 'ERROR: unsupported option' >&2
+		exit 1
+		;;
+	-*)
+		echo 'ERROR: unknown option' >&2
+		exit 1
+		;;
+	*)
+		[[ -z "$version" ]] || exit 1
+		version="$1"
+		;;
+	esac
+	shift
+done
+fail() {
+	echo "ERROR: $*" >&2
+	exit 1
+}
+tunnel_version_from_binary() {
+	local binary="$1"
+	[[ -x "$binary" ]] || return 1
+	"$binary" --version 2>/dev/null | head -n 1 | sed -E 's/^[^0-9]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/'
+}
+tunnel_version_from_pid() {
+	local pid="$1" running installed
+	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+	running="$(stat -Lc '%d:%i' "/proc/$pid/exe" 2>/dev/null)" || return 1
+	installed="$(stat -Lc '%d:%i' "$active_bin")" || return 1
+	[[ "$running" == "$installed" ]] || return 1
+	tunnel_version_from_binary "$active_bin"
+}
+service_main_pid() {
+	systemctl --user show "$1" --property=MainPID --value 2>/dev/null
+}
+share="$HOME/.local/share"
+active_bin="$HOME/.local/bin/tunnel-client"
+stages="$share/tunnel-client-staged"
+old="$(tunnel_version_from_binary "$active_bin" 2>/dev/null || true)"
+if [[ -z "$version" || "$mode" == status ]]; then
+	[[ "$mode" != apply ]] || fail '--apply requires VERSION'
+	printf 'INSTALLED %s; status only; no changes made\n' "${old:-unknown}"
+	for svc in "$dc_service" "$azure_service"; do
+		printf '%s ACTIVE %s\n' "$svc" "$(tunnel_version_from_pid "$(service_main_pid "$svc" || true)" || echo unknown)"
+	done
+	if [[ -d "$stages" && ! -L "$stages" ]]; then
+		find "$stages" -mindepth 1 -maxdepth 1 -type d -printf 'STAGED %f\n'
+	fi
+	exit 0
+fi
+[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail 'exact stable semver required'
+[[ -n "$old" ]] || fail 'active tunnel-client is not installed'
+if [[ "$version" == "$old" ]]; then
+	echo "INSTALLED $old; already installed; inspect --status for running services; no changes made"
+	exit 0
+fi
+[[ "$(printf '%s\n%s\n' "$version" "$old" | sort -V | tail -n 1)" == "$version" ]] || fail 'version must be newer than active'
+stage_root="$stages/$version"
+candidate="$stage_root/tunnel-client"
+checksum_file="$stage_root/sha256"
+[[ -f "$candidate" && -f "$checksum_file" ]] || fail "staged candidate missing for $version"
+(
+	cd "$stage_root"
+	printf '%s  %s\n' "$(tr -d '\r\n' <"$checksum_file")" tunnel-client | sha256sum -c - >/dev/null
+) || fail 'staged binary checksum verification failed'
+[[ "$(tunnel_version_from_binary "$candidate")" == "$version" ]] || fail 'staged binary version mismatch'
+if [[ "$mode" != apply ]]; then
+	echo "DRY-RUN: validated STAGED $version; INSTALLED $old; no changes made"
+	exit 0
+fi
+for svc in "$dc_service" "$azure_service"; do
+	[[ "$(systemctl --user show "$svc" --property=LoadState --value)" == loaded ]] || fail "$svc is not present"
+	systemctl --user is-active --quiet "$svc" || fail "$svc is not active"
+done
+if grep -Fq "/$dc_service" /proc/self/cgroup 2>/dev/null ||
+	grep -Fq "/$azure_service" /proc/self/cgroup 2>/dev/null; then
+	fail 'caller belongs to an IXATU service; run --apply from a separate WSL terminal'
+fi
+[[ -d "$HOME/.local/bin" ]] || fail "$HOME/.local/bin is missing"
+[[ "$(stat -c %d "$active_bin")" == "$(stat -c %d "$candidate")" ]] || fail 'cross-device activation refused'
+ready() {
+	local expected_version="$1" deadline=$((SECONDS + 30)) dc_pid azure_pid http_code observed
+	while ((SECONDS < deadline)); do
+		if ! systemctl --user is-active --quiet "$dc_service" ||
+			! systemctl --user is-active --quiet "$azure_service"; then
+			sleep 1
+			continue
+		fi
+		dc_pid="$(service_main_pid "$dc_service")"
+		azure_pid="$(service_main_pid "$azure_service")"
+		observed="$(tunnel_version_from_pid "$dc_pid" 2>/dev/null || true)"
+		[[ "$observed" == "$expected_version" ]] || {
+			sleep 1
+			continue
+		}
+		observed="$(tunnel_version_from_pid "$azure_pid" 2>/dev/null || true)"
+		[[ "$observed" == "$expected_version" ]] || {
+			sleep 1
+			continue
+		}
+		http_code="$(curl --disable --noproxy '*' --proto '=http' --fail --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 1 --max-time 1 "$dc_health" 2>/dev/null || true)"
+		[[ "$http_code" == 2[0-9][0-9] ]] || {
+			sleep 1
+			continue
+		}
+		http_code="$(curl --disable --noproxy '*' --proto '=http' --fail --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 1 --max-time 1 "$azure_health" 2>/dev/null || true)"
+		[[ "$http_code" == 2[0-9][0-9] ]] || {
+			sleep 1
+			continue
+		}
+		return 0
+	done
+	return 1
+}
+transaction=0
+backup=''
+new_bin=''
+# shellcheck disable=SC2329 # Called by EXIT trap.
+cleanup() {
+	local rc=$?
+	trap - EXIT
+	trap '' HUP INT TERM
+	if ((transaction)) && [[ -n "$backup" && -f "$backup" ]]; then
+		timeout 45 systemctl --user stop "$dc_service" "$azure_service" >/dev/null 2>&1 || true
+		local restore
+		restore="$(mktemp "$HOME/.local/bin/.tunnel-client-restore-XXXXXXXX")"
+		if cp -p -- "$backup" "$restore" && mv -fT -- "$restore" "$active_bin"; then
+			timeout 45 systemctl --user start "$dc_service" "$azure_service" >/dev/null 2>&1 || true
+			if ready "$old"; then
+				echo 'ROLLBACK: previous tunnel-client restored' >&2
+			else
+				echo 'ERROR: rollback requires manual recovery; backup retained' >&2
+			fi
+		else
+			echo 'ERROR: rollback requires manual recovery; backup retained' >&2
+		fi
+		rc=1
+	fi
+	[[ -z "$new_bin" ]] || rm -f -- "$new_bin"
+	exit "$rc"
+}
+backup="$(mktemp "$HOME/.local/bin/.tunnel-client-previous-$old-XXXXXXXX")"
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+cp -p -- "$active_bin" "$backup"
+transaction=1
+new_bin="$(mktemp "$HOME/.local/bin/.tunnel-client-candidate-$version-XXXXXXXX")"
+install -m 0755 -- "$candidate" "$new_bin"
+timeout 45 systemctl --user stop "$dc_service" "$azure_service" >/dev/null 2>&1 || fail 'service stop failed'
+mv -fT -- "$new_bin" "$active_bin"
+timeout 45 systemctl --user start "$dc_service" "$azure_service" >/dev/null 2>&1 || fail 'service start failed'
+ready "$version" || fail 'readiness timed out; rolling back'
+transaction=0
+printf 'ACTIVE %s; rollback backup: %s\n' "$version" "${backup##*/}" || true
+exit 0
