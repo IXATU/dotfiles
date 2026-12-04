@@ -61,6 +61,16 @@ Human SSOT: [docs/OPERATIONS.md](../docs/OPERATIONS.md). **Do not** recommend `r
 
 For agents directed to run Playwright in WSL, prefer the shared `playwright-docker` launcher from `~/dotfiles` (published as `~/.local/bin/playwright-docker`). Run the repository's existing browser test command inside this wrapper with the Playwright image/package versions aligned; use synthetic data by default. See `docs/OPERATIONS.md` (Playwright Docker section) and the active project's browser runbook before running. Do not install Chromium or its local Ubuntu dependencies as a workaround, and do not create a second wrapper. If Docker is unavailable, record the blocker and use the project's CI gate. This guidance does **not** authorize authenticated actions or writing live data; obtain separate approval for mutating probes.
 
+### IXATU implementation agent visibility
+
+By default, launch IXATU implementation agents in native Herdr using DevX
+`agents launch`, from the project's canonical space and the exact linked
+worktree assigned to the task. Run at most two local tasks concurrently.
+Do not open Cursor IDE automatically. Confirm native visibility before starting
+implementation; report **HOLD** if it cannot be confirmed, unless the user
+explicitly authorizes a fallback. Clean up only tabs owned by the task after
+its work is complete; preserve all other tabs and running work.
+
 ## 4. Project-specific delegation
 
 - **Always inspect the active repository** when work touches implementation, tests, issue workflow, or project-local CLIs.

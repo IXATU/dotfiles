@@ -80,6 +80,11 @@ install-serena:
 install-herdr:
 	@bash $(DOTFILES_DIR)/scripts/install-herdr.sh $(if $(filter 1 true yes on,$(DRY_RUN)),--dry-run,)
 
+.PHONY: install-herdr-native
+# Explicit native WSL Core; Windows App and profile follow the native runbook.
+install-herdr-native:
+	@bash $(DOTFILES_DIR)/scripts/install-herdr-native.sh $(if $(filter 1 true yes on,$(APPLY)),--apply,--dry-run)
+
 .PHONY: install-claude-code install-ai-workspace
 
 # Explicit native stable bootstrap; a working Claude installation is preserved.
