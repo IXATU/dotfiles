@@ -2,11 +2,14 @@
 
 Este archivo contiene las últimas 5 releases. Para el historial completo, consulta los archivos en el directorio `releases/`.
 
-## [v0.6.6] - 2026-11-25
+## [v0.6.7] - 2026-12-04
 
 ## Changes
-### Added
-- 2026-11-25 12:46 [5635ac8](https://github.com/IXATU/dotfiles/commit/5635ac8) feat(tooling): add verified Supabase CLI to WSL update (#42) (Jesús)
+### Fixed
+- 2026-12-04 10:15 [4e48c10](https://github.com/IXATU/dotfiles/commit/4e48c10) fix(update): stage tunnel safely and distinguish WinGet verification outcomes (jesus)
+
+### Tests
+- 2026-12-04 10:24 [1894e6e](https://github.com/IXATU/dotfiles/commit/1894e6e) test(update): track missing WinGet parser log fixtures (jesus)
 
 
 ## [v0.3.0] - 2026-10-23
