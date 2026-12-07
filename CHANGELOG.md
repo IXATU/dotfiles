@@ -2,17 +2,11 @@
 
 Este archivo contiene las últimas 5 releases. Para el historial completo, consulta los archivos en el directorio `releases/`.
 
-## [v0.8.0] - 2026-12-07
+## [v0.8.1] - 2026-12-07
 
 ## Changes
-### Added
-- 2026-12-07 12:50 [64d6100](https://github.com/IXATU/dotfiles/commit/64d6100) feat(herdr): persist approved nine-view engineering cockpit (jesus)
-
 ### Fixed
-- 2026-12-07 13:23 [0a474ba](https://github.com/IXATU/dotfiles/commit/0a474ba) fix(security): remediate Windows DC transitive OSV findings (jesus)
-
-### Documentation
-- 2026-12-07 13:07 [d1d6889](https://github.com/IXATU/dotfiles/commit/d1d6889) docs(herdr): clarify native vertical pane composition (jesus)
+- 2026-12-07 14:08 [6c6d3ff](https://github.com/IXATU/dotfiles/commit/6c6d3ff) fix(security): redact GitHub installation tokens (#54) (Jesús)
 
 
 ## [v0.3.0] - 2026-10-23
