@@ -2,22 +2,17 @@
 
 Este archivo contiene las últimas 5 releases. Para el historial completo, consulta los archivos en el directorio `releases/`.
 
-## [v0.7.0] - 2026-12-07
+## [v0.8.0] - 2026-12-07
 
 ## Changes
 ### Added
-- 2026-12-07 10:13 [dd76e5c](https://github.com/IXATU/dotfiles/commit/dd76e5c) feat(mcp): stage reviewed Windows control from WSL (jesus)
-- 2026-12-07 10:13 [10cef59](https://github.com/IXATU/dotfiles/commit/10cef59) feat(mcp): add private native Windows DC controller (jesus)
+- 2026-12-07 12:50 [64d6100](https://github.com/IXATU/dotfiles/commit/64d6100) feat(herdr): persist approved nine-view engineering cockpit (jesus)
+
+### Fixed
+- 2026-12-07 13:23 [0a474ba](https://github.com/IXATU/dotfiles/commit/0a474ba) fix(security): remediate Windows DC transitive OSV findings (jesus)
 
 ### Documentation
-- 2026-12-07 10:13 [81d8300](https://github.com/IXATU/dotfiles/commit/81d8300) docs(mcp): record Windows DC native pilot acceptance (jesus)
-
-### Tests
-- 2026-12-07 10:13 [1f7cce1](https://github.com/IXATU/dotfiles/commit/1f7cce1) test(mcp): validate Windows DC and NTFS staging (jesus)
-- 2026-12-07 10:12 [c0f57f8](https://github.com/IXATU/dotfiles/commit/c0f57f8) test(system): isolate workstation readiness fixtures (jesus)
-
-### Other
-- 2026-12-07 10:12 [99a579a](https://github.com/IXATU/dotfiles/commit/99a579a) build(mcp): pin Windows DC artifacts and upstream fixtures (jesus)
+- 2026-12-07 13:07 [d1d6889](https://github.com/IXATU/dotfiles/commit/d1d6889) docs(herdr): clarify native vertical pane composition (jesus)
 
 
 ## [v0.3.0] - 2026-10-23
