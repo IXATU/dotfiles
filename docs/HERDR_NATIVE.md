@@ -135,11 +135,17 @@ y el 15% de shell de la revisión en un único 73% de pestaña nativa. App 0.1.2
 no ofrece un binding dinámico documentado de `content.terminal` al shell del
 proyecto. El shell real es el de la propia pestaña, sin duplicados ni terminal
 fijo. Abrir editor/diff enfoca un pane existente o añade un split vertical,
-quitando el zoom que lo ocultaría. El primer split se abre debajo del pane
-actual: intercambiar los panes con el control nativo de Herdr para dejar el
-shell abajo. Herdr conserva la composición de esa pestaña; si no tiene shell,
-abrirlo en el proyecto con el control nativo. HEC no crea shells ni cierra panes
-al abrir herramientas.
+quitando el zoom que lo ocultaría. Si la pestaña no tiene shell, abrirlo en el
+proyecto con el control nativo. HEC no crea shells ni cierra panes al abrir
+herramientas.
+
+Para un split nuevo con solo el shell, abrir editor/diff debajo, intercambiar
+los dos panes con el control nativo de Herdr y arrastrar el divisor hasta
+dejar el shell abajo con aproximadamente el 20% de la altura de la pestaña
+activa. El panel Git superior conserva su 27% de altura. Al cambiar a
+Capacity y volver, ambas vistas muestran la misma pestaña nativa activa y
+comparten sus panes y su divisor. No repetir estos pasos en pestañas ya
+organizadas; el perfil no reordena ni redimensiona automáticamente.
 
 Rollback (cerrar solo la App antes de restaurar):
 
