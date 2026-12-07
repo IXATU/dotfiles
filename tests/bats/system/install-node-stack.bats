@@ -185,7 +185,7 @@ assert_created_temporaries_removed() {
 	[[ "${status}" -eq 0 ]]
 	[[ "${output}" == *"NodeSource 24.x repository configured with signed-by keyring"* ]]
 	[[ "${output}" == *"node v24.15.0"* ]]
-	[[ "${output}" == *"runtime ready for GitNexus"* ]]
+	[[ "${output}" == *"workstation baseline 24+ ready for GitNexus"* ]]
 	[[ "${output}" != *"unbound variable"* ]]
 	[[ "${output}" != *"tmp_key"* ]]
 	[[ -f "$keyring" ]]
