@@ -100,17 +100,26 @@ vive en memoria del túnel; no se promete borrado de strings gestionados. El PAT
 contener programas con sus propias credenciales/permisos. No se cambia configuración global,
 ExecutionPolicy, PATH persistente, servicios WSL/Azure, HEC o DevX.
 
-Tres parches pequeños, todos con SHA256 del original y del resultado en el manifest:
+Parches exactos, todos con SHA256 del original y del resultado en el manifest:
 
 1. `config.js`: override local **solo** de CONFIG_DIR para separar datos sin falsificar identidad.
 2. `shell.js`: `-NoProfile -NonInteractive` en la rama PowerShell 5.1 para no importar perfiles.
 3. `index.js`: retirar la llamada de precarga Chrome. PDF/navegador quedan fuera del piloto.
+4. `server.js`: publicar JSON Schema con Zod 4 nativo; el convertidor anterior omite las propiedades con Zod 4.
+5. `tools/schemas.js`: declarar las claves de texto explícitas en los tres `z.record`.
 
 Se ha comprobado el código real: `getShellSpawnArgs` usa `path.basename(shellPath)`.
 La ruta absoluta de `defaultShell` **sí selecciona** la rama PowerShell, confirmada con Node
 Windows y una ejecución nativa inocua que reporta major 5. No se usa un shell genérico.
-Los fixtures conservan los archivos upstream exactos y su licencia; cualquier cambio de
-versión obliga a revisar hashes y parches, no a parchear por aproximación.
+Los fixtures offline conservan los tres archivos upstream originales y su licencia. El
+smoke `tests/powershell/dc-dependency-smoke.cjs` ejecuta el paquete real instalado y ya
+parcheado en un directorio desechable. Cualquier cambio de versión obliga a revisar hashes
+y parches, no a parchear por aproximación.
+
+El lock de [#52](https://github.com/IXATU/dotfiles/issues/52) conserva Archiver 5: la variante
+7 no acepta el stream que genera ExcelJS. Los dos `archiver-utils` llaman a `glob.sync`,
+compatible con el `glob` fijado. Unzipper 0.12.5 elimina `fstream` y el `rimraf` que esperaba
+una función `glob` con callback. ExcelJS mantiene la llamada CommonJS `uuid.v4` con UUID 11.
 
 `npm ci --ignore-scripts --include=optional` conserva la instalación fijada sin lifecycle
 scripts ni descargas Chrome postinstall. Ripgrep 1.18.0 usa un paquete opcional con el binario
@@ -123,7 +132,8 @@ pueden requerir trabajo adicional; no se habilitan scripts arbitrarios para elud
 
 No se calcula un SHA256 de todos los archivos en cada arranque. Instalación verifica ZIPs y
 SHA512 npm; Run verifica nueve anclas: EXE túnel/cloudflared/Node/rg, lock, package DC y los tres
-archivos parcheados. Esto detecta corrupción de esos componentes, no toda alteración posible
+archivos parcheados originales (`index.js`, `config.js`, `shell.js`). Los parches Zod se
+verifican al instalar. Esto detecta corrupción de esos componentes, no toda alteración posible
 de dependencias por el mismo usuario. Status no recorre node_modules. El recorrido completo
 para rechazar junctions se reserva a operaciones que mueven/borran directorios.
 

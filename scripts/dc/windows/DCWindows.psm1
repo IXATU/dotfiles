@@ -30,6 +30,17 @@ function Disable-DcBrowserWarmup([string]$File, $Patch) {
     Assert-DcHash $File $Patch.patchedSha256
 }
 
+function Set-DcExactPatch([string]$File, $Patch) {
+    Assert-DcHash $File $Patch.originalSha256
+    $text = [IO.File]::ReadAllText($File)
+    $count = if ($Patch.PSObject.Properties['count']) { $Patch.count } else { 1 }
+    if ($text.Split(@($Patch.remove), [StringSplitOptions]::None).Count -ne ($count + 1)) {
+        throw 'Artifact patch match count differs from the reviewed patch'
+    }
+    [IO.File]::WriteAllText($File, $text.Replace($Patch.remove, $Patch.replace), (New-Object Text.UTF8Encoding($false)))
+    Assert-DcHash $File $Patch.patchedSha256
+}
+
 function Assert-DcLock([string]$Directory, $Manifest) {
     Assert-DcHash (Join-Path $Directory 'package-lock.json') $Manifest.lockSha256
     # Windows PowerShell 5.1 cannot materialize the npm root's empty property name.

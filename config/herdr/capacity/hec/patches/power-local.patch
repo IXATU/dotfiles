@@ -1,0 +1,91 @@
+--- a/packages/agent-usage/mods/agent-usage/main.js
++++ b/packages/agent-usage/mods/agent-usage/main.js
+@@ -40,7 +40,7 @@
+ import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, shortWhen as whenShort } from "./limits.js";
+ import Glance, { agentIcon, publishLimits } from "./glance.js";
+ import * as alias from "./alias.js";
+-import { runRemote } from "./remote-run.js";
++
+ 
+ const HERE = () => `${appHome()}/mods/agent-usage`;
+ const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
+@@ -287,31 +287,8 @@
+   }
+ 
+   // The snapshot of the last collection, so the dialog shows something at once.
+-  async restore(cx) {
+-    try {
+-      const text = await readTextFile(SNAPSHOT());
+-      this.snapText = text;
+-      const s = text ? JSON.parse(text) : null;
+-      if (s?.v !== SNAPSHOT_V || !s.weeks || !s.ranges) return;
+-      this.folds = this.cleanFolds(s.folds);
+-      this.localTz = s.tz;
+-      // Older snapshots include containers by default. Don't flash stale totals or warnings
+-      // from the other setting while the first collection runs.
+-      if ((s.collectDevcontainers !== false) !== collectDevcontainers()) return;
+-      this.snap = s;
+-      this.version++;
+-      this.rising(cx);
+-    } catch { /* none, or unreadable: the first collection writes it */ }
+-  }
+-
+-  async save(snap) {
+-    const text = JSON.stringify(snap);
+-    try { await writeTextFile(SNAPSHOT(), text, this.snapText ?? null); this.snapText = text; }
+-    catch {
+-      // Written meanwhile by another copy, or there all along: read what is there and try once more.
+-      try { const now = await readTextFile(SNAPSHOT()); await writeTextFile(SNAPSHOT(), text, now ?? null); this.snapText = text; } catch {}
+-    }
+-  }
++  async restore(_cx) {}
++  async save(_snap) {}
+ 
+   // The bars rise from nothing once, on the first figures after the dialog opens.
+   rising(cx) {
+@@ -328,33 +305,9 @@
+     cx.notify();
+     const t0 = Date.now();
+     try {
+-      const dir = HERE();
+-      const tz = this.localTz ?? null;
+-      const withDevcontainers = collectDevcontainers();
+-      const flags = withDevcontainers ? [] : ["--no-devcontainers"];
+-      const local = exec("node", [`${dir}/collect.mjs`, ...flags], { timeout: COLLECT_TIMEOUT })
+-        .then((r) => ({ machine: null, r }), (e) => ({ machine: null, error: String(e?.message ?? e) }));
+-      // The other machines' rows are given this Mac's time zone (TZ), so their days and hours
+-      // line up with these. Their history is kept there, in their own state folder.
+-      const others = machines().filter((m) => m.name !== null);
+-      let script = null;
+-      const remote = others.map(async (m) => {
+-        if (m.layout !== "ready") return { machine: m.name, error: "unreachable" };
+-        try {
+-          script ??= readTextFile(`${dir}/collect.mjs`);
+-          const text = await script;
+-          // On Windows the script as an argument is longer than a command line may be (32k
+-          // characters, os error 206): there it runs from a copy on the machine (remote-run.js).
+-          if (app()?.platform === "windows") {
+-            return { machine: m.name, r: await runRemote(exec, m.name, text, flags, { tz, timeout: COLLECT_TIMEOUT }) };
+-          }
+-          const args = ["--input-type=module", "-e", text, "--", ...flags];
+-          const r = tz ? await exec("env", [`TZ=${tz}`, "node", ...args], { on: m.name, timeout: COLLECT_TIMEOUT })
+-            : await exec("node", args, { on: m.name, timeout: COLLECT_TIMEOUT });
+-          return { machine: m.name, r };
+-        } catch (e) { return { machine: m.name, error: String(e?.message ?? e) }; }
+-      });
+-      const answers = await Promise.all([local, ...remote]);
++      const withDevcontainers = false;
++      const answers = [await exec("node", [@WSL_APP_ROOT@ + "/mods/agent-usage/collect.mjs", "--no-state", "--no-devcontainers", "--no-rg"], {on:@WSL_MACHINE@, timeout:COLLECT_TIMEOUT})
++        .then(r => ({machine:null,r}), () => ({machine:null,error:"WSL usage unavailable"}))];
+       const tRun = Date.now();
+       const docs = [];
+       const status = [];
+@@ -1285,7 +1238,7 @@
+     if (fig && fig.cost > 0) {
+       line.child(h_flex().gap(5).items_baseline().text_color(t.muted)
+         .child(div().font_family(MONO).text_size(BODY).text_color(t.foreground).child(money(fig.cost, fig.est)))
+-        .child(div().child(this.hec?"API equivalent":"at API prices")));
++        .child(div().child("API equivalent estimate · not spend · pinned prices")));
+     }
+     if (!hb && !hp) {
+       const away = (this.snap?.machines ?? []).filter((m) => !m.ok).map((m) => this.machineName(m.name));

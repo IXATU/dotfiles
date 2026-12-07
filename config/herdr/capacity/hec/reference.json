@@ -1,0 +1,13 @@
+{
+  "url": "https://github.com/jesuserro/workstationkit",
+  "tag": "v1.2.0",
+  "tag_object": "1403f6f28d3d4caeaacf7eab324fc68e8285911e",
+  "revision": "b843e91b96e22bb07232824bf8fd8c5e8d50c105",
+  "pr": 27,
+  "license": "Apache-2.0",
+  "devxkit_ownership_pr": "https://github.com/jesuserro/devxkit/pull/66",
+  "devxkit_revision": "264ca36df84dfbdd04a46d0747dcf090fe91c99a",
+  "devxkit_license": "Apache-2.0",
+  "devxkit_scope": "Ownership documentation only; no DevXKit code ported",
+  "metro_scope": "Native controls and native model Overview adapter; upstream project scanners/menus excluded"
+}

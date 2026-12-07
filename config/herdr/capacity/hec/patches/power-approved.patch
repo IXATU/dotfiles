@@ -1,0 +1,138 @@
+--- a/packages/file-editor/mods/editor-links/link.js
++++ b/packages/file-editor/mods/editor-links/link.js
+@@ -74,7 +74,9 @@
+   const at = col ? col - 1 : 0;
+   const select = line ? { line, start: at, end: at } : null;
+   setShared(`${EDITOR}.open`, { tab, path, on, at: Date.now(), select });
++  const zoomed = here.find(p => p.zoomed);
++  if (zoomed && zoomed.pane !== editor?.pane) run("pane.zoom", { pane: zoomed.pane });
+   if (editor) run("pane.focus", { pane: editor.pane });
+-  else run("pane.split", { pane: beside.pane, direction: "right", mod: EDITOR, props: { tab } });
++  else run("pane.split", { pane: beside.pane, direction: "down", mod: EDITOR, props: { tab } });
+   return "handled";
+ }
+--- a/packages/file-explorer/mods/file-explorer/ops.js
++++ b/packages/file-explorer/mods/file-explorer/ops.js
+@@ -38,8 +38,10 @@
+   const existing = here.find(p => p.mod === mod), beside = here.find(p => p.pane === selected) ?? here[0];
+   if (!beside) return;
+   setShared(`${mod}.open`, { ...request, tab, at: Date.now() });
++  const zoomed = here.find(p => p.zoomed);
++  if (zoomed && zoomed.pane !== existing?.pane) run("pane.zoom", { pane: zoomed.pane });
+   if (existing) run("pane.focus", { pane: existing.pane });
+-  else run("pane.split", { pane: beside.pane, direction: "right", mod, props: { tab } });
++  else run("pane.split", { pane: beside.pane, direction: "down", mod, props: { tab } });
+ }
+ 
+ export function request(r) {
+--- a/packages/git-panel/mods/git-panel/main.js
++++ b/packages/git-panel/mods/git-panel/main.js
+@@ -895,8 +895,10 @@
+     const beside = here.find((p) => p.pane === f.pane) ?? here[0];
+     if (!there && !beside) return;
+     setShared(`${mod}.open`, { tab, on: this.on ?? null, at: Date.now(), ...ask });
++    const zoomed = here.find(p => p.zoomed);
++    if (zoomed && zoomed.pane !== there?.pane) run("pane.zoom", { pane: zoomed.pane });
+     if (there) run("pane.focus", { pane: there.pane });
+-    else run("pane.split", { pane: beside.pane, direction: "right", mod, props: { tab } });
++    else run("pane.split", { pane: beside.pane, direction: "down", mod, props: { tab } });
+   }
+ 
+   // Shows a file's diff: of what is not committed (`group`: "staged" or "unstaged"), of a
+--- a/packages/go-to-file/mods/go-to-file/main.js
++++ b/packages/go-to-file/mods/go-to-file/main.js
+@@ -205,8 +205,10 @@
+       tab, path: ops.under(this.root, r.path), on: this.on ?? null, at: Date.now(),
+       select: q.line ? { line: q.line, start: column, end: column } : null,
+     });
++    const zoomed = here.find(p => p.zoomed);
++    if (zoomed && zoomed.pane !== editor?.pane) run("pane.zoom", { pane: zoomed.pane });
+     if (editor) run("pane.focus", { pane: editor.pane });
+-    else run("pane.split", { pane: beside.pane, direction: "right", mod: EDITOR, props: { tab } });
++    else run("pane.split", { pane: beside.pane, direction: "down", mod: EDITOR, props: { tab } });
+   }
+ 
+   // What the line under the list says.
+--- a/packages/project-search/mods/project-search/main.js
++++ b/packages/project-search/mods/project-search/main.js
+@@ -510,8 +510,10 @@
+     this.remember();
+     const select = m ? { line: m.line, start: Math.max(0, m.start), end: Math.max(0, m.end) } : null;
+     setShared(`${EDITOR}.open`, { tab, path: ops.under(r.root, f.path), on: r.on ?? null, at: Date.now(), select });
++    const zoomed = here.find(p => p.zoomed);
++    if (zoomed && zoomed.pane !== editor?.pane) run("pane.zoom", { pane: zoomed.pane });
+     if (editor) run("pane.focus", { pane: editor.pane });
+-    else run("pane.split", { pane: beside.pane, direction: "right", mod: EDITOR, props: { tab } });
++    else run("pane.split", { pane: beside.pane, direction: "down", mod: EDITOR, props: { tab } });
+   }
+ 
+   // To the next match (`by` 1) or the one before (-1), from the cursor and going round: it
+--- a/packages/hide-names/mods/tabs-names/main.js
++++ b/packages/hide-names/mods/tabs-names/main.js
+@@ -49,7 +49,7 @@
+ 
+ function savedPanels() {
+   try {
+-    const panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
++    const panels = JSON.parse(localStorage.getItem("hec-power-panels") ?? "{}");
+     if (panels && typeof panels === "object" && !Array.isArray(panels)) return panels;
+   } catch {}
+   return {};
+@@ -84,23 +84,21 @@
+       for (;;) {
+         const command = await nextCommand();
+         if (command === "toggle-git") this.togglePanel("git", cx);
+-        else if (this.hasEditor && (command === "toggle-editor" || command === "open-editor")) this.editorAction(focused()?.tab, command);
++        else if (this.hasEditor && (command === "toggle-editor" || command === "open-editor")) this.editorAction(spaces().find(s => s.active)?.tabs.find(t => t.active)?.id);
+       }
+     });
+   }
+ 
+   // names: the editor restores its files from localStorage keyed by { tab }.
+-  editorAction(tab, command) {
++  editorAction(tab) {
++    if (!tab || spaces().find(s => s.active)?.tabs.find(t => t.active)?.id !== tab) return;
+     const here = panes().filter(p => p.tab === tab);
+     const editor = here.find(p => p.mod === "file-editor");
+-    if (editor) {
+-      if (command === "open-editor") return run("pane.focus", { pane: editor.pane });
+-      // Herdr closes the tab when its last pane closes. Keep its editor session reachable.
+-      if (here.length === 1) return notify({ title: "File Editor is the only pane", body: "Split the tab to keep it open when closing the editor." });
+-      return run("pane.close", { pane: editor.pane });
+-    }
++    const zoomed = here.find(p => p.zoomed);
++    if (zoomed && zoomed.pane !== editor?.pane) run("pane.zoom", { pane: zoomed.pane });
++    if (editor) return run("pane.focus", { pane: editor.pane });
+     const beside = here.find(p => p.focused) ?? here[0];
+-    if (beside) run("pane.split", { pane: beside.pane, direction: "right", mod: "file-editor", props: { tab } });
++    if (beside) run("pane.split", { pane: beside.pane, direction: "down", mod: "file-editor", props: { tab } });
+   }
+ 
+   // names: the toolbar and the Git shortcut use the same panel switch. Search opens
+@@ -122,7 +120,7 @@
+   savePanel(space, value) {
+     const panels = savedPanels();
+     if (checking() || panels[space] === value) return;
+-    localStorage.setItem("panels", JSON.stringify({ ...panels, [space]: value }));
++    localStorage.setItem("hec-power-panels", JSON.stringify({ ...panels, [space]: value }));
+   }
+ 
+   // names: back-and-forward puts a step's panel back 300 ms after its space switch; the 1 s
+@@ -272,7 +270,7 @@
+       const switching = this.space !== undefined;
+       this.space = space.id;
+       this.pending = null;
+-      const want = enabled.includes(stored) ? stored : null;
++      const want = stored === undefined && enabled.includes("changes") ? "changes" : enabled.includes(stored) ? stored : null;
+       if (switching && want !== now) {
+         this.showPanel(want, cx);
+         return;
+@@ -468,7 +466,7 @@
+       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
+         // names: Editor, then Files, Search and Git (Changes when the slot holds Herdr's own panel).
+         .when(panelIcons && editor, el => el.child(toolButton("toggle-editor", "Editor", "mods/workspace-chrome/square-pen.svg", editorOpen,
+-          () => this.editorAction(selected, "toggle-editor"), editorOpen ? "Close this tab’s file editor" : "Open this tab’s file editor").mr(EDITOR_GAP)))
++          () => this.editorAction(selected), editorOpen ? "Focus this tab’s file editor" : "Open this tab’s file editor").mr(EDITOR_GAP)))
+         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+         .when(panelIcons && search, el => el.child(panelButton("search", "Search", "mods/workspace-chrome/search.svg")))
+         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", git ? "Git" : "Changes", "mods/changes/changes.svg")))
