@@ -1,0 +1,103 @@
+{
+  "id": "root",
+  "type": "column",
+  "children": [
+    {
+      "id": "wsk-layout-selector",
+      "type": "block",
+      "size": {
+        "px": 30
+      },
+      "content": {
+        "mod": "ixatu-layouts"
+      }
+    },
+    {
+      "id": "board-cards",
+      "type": "block",
+      "content": {
+        "mod": "board"
+      },
+      "size": {
+        "weight": 38
+      },
+      "border": {
+        "width": 1,
+        "color": "border"
+      }
+    },
+    {
+      "id": "workspace",
+      "type": "column",
+      "children": [
+        {
+          "id": "workspace-title",
+          "type": "block",
+          "content": {
+            "mod": "board",
+            "props": {
+              "role": "terminals"
+            }
+          },
+          "size": {
+            "px": 34
+          },
+          "background": "background",
+          "radius": 7
+        },
+        {
+          "id": "live-terminals",
+          "type": "block",
+          "content": {
+            "tab": "active",
+            "pane": {
+              "header": {
+                "content": {
+                  "mod": "board",
+                  "props": {
+                    "role": "pane"
+                  }
+                },
+                "reveal": "always",
+                "height": 28,
+                "position": "top"
+              },
+              "background": "background",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "focus": {
+                "width": 1,
+                "color": "accent"
+              },
+              "radius": 7,
+              "gap": 12,
+              "lone": true
+            }
+          },
+          "background": "background"
+        }
+      ],
+      "padding": [
+        14,
+        24
+      ],
+      "gap": 0,
+      "resizable": false,
+      "size": {
+        "weight": 62
+      }
+    }
+  ],
+  "background": "canvas",
+  "font_size": 13,
+  "ui_font": "Geist",
+  "terminal_padding": [
+    12,
+    10
+  ],
+  "gap": 0,
+  "resizable": true,
+  "titlebar": "system"
+}

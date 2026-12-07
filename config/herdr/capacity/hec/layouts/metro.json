@@ -1,0 +1,241 @@
+{
+  "id": "root",
+  "type": "row",
+  "titlebar": "system",
+  "traffic_lights": [
+    12,
+    16
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    14,
+    12
+  ],
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": {
+        "px": 265
+      },
+      "min": 44,
+      "max": 480,
+      "background": "chrome",
+      "resizable": true,
+      "children": [
+        {
+          "id": "brand",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "workspace-chrome"
+          }
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "column",
+          "children": [
+            {
+              "id": "spaces",
+              "type": "block",
+              "size": {
+                "px": 365
+              },
+              "min": 270,
+              "content": {
+                "mod": "spaces"
+              }
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "size": {
+                "px": 90
+              },
+              "min": 90,
+              "content": {
+                "mod": "agents"
+              }
+            },
+            {
+              "id": "files",
+              "type": "block",
+              "content": {
+                "mod": "files"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 120
+            }
+          ]
+        },
+        {
+          "id": "system-monitor",
+          "type": "block",
+          "size": {
+            "px": 90
+          },
+          "content": {
+            "mod": "monitor"
+          },
+          "hidden": true
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "size": {
+            "px": 69
+          },
+          "content": {
+            "mod": "workspace-chrome",
+            "props": {
+              "footer": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "layout-chrome",
+          "type": "row",
+          "size": {
+            "px": 42
+          },
+          "children": [
+            {
+              "id": "layout-picker",
+              "type": "block",
+              "content": {
+                "mod": "ixatu-layouts"
+              },
+              "size": {
+                "px": 150
+              }
+            },
+            {
+              "id": "tabs",
+              "type": "block",
+              "window_drag": true,
+              "content": {
+                "mod": "tabs"
+              }
+            }
+          ]
+        },
+        {
+          "id": "metro-navigation",
+          "type": "block",
+          "content": {
+            "mod": "ixatu-overview",
+            "props": {
+              "role": "navigation"
+            }
+          },
+          "size": {
+            "px": 34
+          }
+        },
+        {
+          "id": "ixatu-quota",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "content": {
+            "mod": "ixatu-quota"
+          }
+        },
+        {
+          "id": "view",
+          "type": "stack",
+          "size": {
+            "weight": 1
+          },
+          "active": "overview",
+          "children": [
+            {
+              "id": "overview",
+              "type": "block",
+              "content": {
+                "mod": "ixatu-overview"
+              }
+            },
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 8,
+                  "radius": 10,
+                  "background": "background",
+                  "lone": true,
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "focus": {
+                    "width": 1,
+                    "color": "accent"
+                  },
+                  "header": {
+                    "content": {
+                      "mod": "pane"
+                    },
+                    "height": 30,
+                    "position": "top",
+                    "reveal": "always"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "native-panels",
+          "type": "column",
+          "size": {
+            "px": 220
+          },
+          "children": [
+            {
+              "id": "changes",
+              "type": "block",
+              "content": {
+                "mod": "changes"
+              }
+            }
+          ],
+          "min": 100
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "size": {
+            "px": 28
+          },
+          "content": {
+            "mod": "workspace-status"
+          }
+        }
+      ]
+    }
+  ],
+  "cloned_from": {
+    "name": "main",
+    "version": "0.1.18"
+  }
+}

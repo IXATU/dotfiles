@@ -1,0 +1,19 @@
+--- a/mods/monitor/main.js
++++ b/mods/monitor/main.js
+@@ -1,7 +1,7 @@
+ // CPU and memory for the registered WSL Core, sampled from Linux procfs.
+ import { View, div } from "gpui-kit";
+ import { v_flex, h_flex } from "gpui-base";
+-import { readTextFile, theme } from "herdr";
++import { checking, readTextFile, theme } from "herdr";
+ import { side } from "./side.js";
+ 
+ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+@@ -9,6 +9,7 @@
+ export default class Monitor extends View {
+   init(_props, cx) {
+     this.cpu = null; this.used = null; this.total = null; this.load = null;
++    if (checking()) return;
+     this.sample(cx);
+     cx.timer.every(3000, cx => this.sample(cx));
+     // The seconds: a redraw a second, the clock's own (the figures above stay on 3 s).

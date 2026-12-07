@@ -1,0 +1,20 @@
+--- a/packages/file-editor/mods/file-editor/remote.js
++++ b/packages/file-editor/mods/file-editor/remote.js
+@@ -64,6 +64,7 @@
+ // Writes `text` to `path` on the machine `on`, if the file there is still `expected` (its
+ // text; null: there must be no file). Throws Stale when it is not, an Error when it can't.
+ export async function write(path, on, text, expected) {
++  if (on !== @WSL_MACHINE@) throw new Error("HEC permits saves only on the local WSL machine");
+   const seen = await run(on, "look", path);
+   if (seen.code !== 0) throw new Error(seen.stderr.trim() || "The file can't be read");
+   const br = seen.stdout.indexOf("\n");
+--- a/packages/project-search/mods/project-search/remote.js
++++ b/packages/project-search/mods/project-search/remote.js
+@@ -64,6 +64,7 @@
+ // Writes `text` to `path` on the machine `on`, if the file there is still `expected` (its
+ // text; null: there must be no file). Throws Stale when it is not, an Error when it can't.
+ export async function write(path, on, text, expected) {
++  if (on !== @WSL_MACHINE@) throw new Error("HEC permits saves only on the local WSL machine");
+   const seen = await run(on, "look", path);
+   if (seen.code !== 0) throw new Error(seen.stderr.trim() || "The file can't be read");
+   const br = seen.stdout.indexOf("\n");

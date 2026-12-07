@@ -1,0 +1,19 @@
+--- a/mods/pipelines/main.js
++++ b/mods/pipelines/main.js
+@@ -2,7 +2,7 @@
+ // One mod, three roles: the status bar button (props.button), the popup it opens, and a docked panel.
+ import { View, div, svg, image } from "gpui-kit";
+ import { v_flex, h_flex } from "gpui-base";
+-import { spaces, panes, exec, theme, settings, window, notify, nextCommand, shared, setShared, openOverlay, closeOverlay, props } from "herdr";
++import { checking, spaces, panes, exec, theme, settings, window, notify, nextCommand, shared, setShared, openOverlay, closeOverlay, props } from "herdr";
+ import { BUSY, PROVIDERS, parseRemote, buildRows } from "./providers.js";
+ import { anchorOffset, popupAt } from "./placement.js";
+ 
+@@ -65,6 +65,7 @@
+   init(_initial, cx) {
+     const own = props() ?? {};
+     this.role = own.button ? "button" : own.popup ? "popup" : "panel";
++    if (checking()) return;
+     this.tick(cx);
+     cx.timer.every(BUSY_MS, (cx) => this.tick(cx));
+     // After a reload the old copy still answers one command; only the newest button acts.
