@@ -1,0 +1,2 @@
+# Original upstream bytes are checked against the approved tarball hashes.
+upstream/*.js text eol=lf
