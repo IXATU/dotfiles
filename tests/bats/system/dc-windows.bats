@@ -36,6 +36,21 @@ PY
 	[ "$status" -eq 0 ]
 }
 
+@test "Windows DC lock contains only the reviewed glob, uuid and zod and no fstream/rimraf" {
+	run python3 - "$REPO_ROOT" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1]) / "config/dc-windows"
+packages = json.loads((root / "package-lock.json").read_text())["packages"]
+for name, version in {"glob": "14.0.8", "uuid": "11.1.1", "zod": "4.6.7", "unzipper": "0.12.5"}.items():
+    assert {pkg["version"] for key, pkg in packages.items() if key.endswith("/" + name)} == {version}, name
+assert not any(key.endswith(("/fstream", "/rimraf")) for key in packages)
+PY
+	[ "$status" -eq 0 ]
+}
+
 @test "Dotfiles Windows update entrypoint previews by default and respects APPLY and DRY_RUN" {
 	local stub="$BATS_TEST_TMPDIR/bin" args="$BATS_TEST_TMPDIR/argv"
 	mkdir -p "$stub"

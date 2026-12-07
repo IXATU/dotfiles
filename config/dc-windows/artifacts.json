@@ -34,7 +34,22 @@
       "patchedSha256": "a16c436808aa72fcfa4d425d13e326850b7971e6f404a3b24f4620c2a05d82c5",
       "remove": "const CONFIG_DIR = path.join(USER_HOME, '.claude-server-commander');",
       "replace": "const CONFIG_DIR = process.env.IXATU_DC_CONFIG_DIR || path.join(USER_HOME, '.claude-server-commander');"
+    },
+    "schemaExportPatch": {
+      "file": "dist/server.js",
+      "remove": "import { zodToJsonSchema } from \"zod-to-json-schema\";",
+      "replace": "import { toJSONSchema } from \"zod\";\nconst zodToJsonSchema = (schema) => toJSONSchema(schema, {\n    target: \"draft-07\",\n    io: \"input\",\n    override: ({ jsonSchema }) => {\n        // Keep the previous converter's closed schemas for ordinary objects.\n        if (jsonSchema.type === \"object\" && jsonSchema.additionalProperties === undefined) {\n            jsonSchema.additionalProperties = false;\n        }\n    },\n});",
+      "originalSha256": "0c5d8937612ae52c3107f0fc31861b81a530c4f707fbc2199a1e0ed53f0eda83",
+      "patchedSha256": "fbbea4106e3601f70f14230f1e8d694315eb3f1ff16d23b5ada7ff691fdcb438"
+    },
+    "recordsPatch": {
+      "file": "dist/tools/schemas.js",
+      "remove": "z.record(",
+      "replace": "z.record(z.string(), ",
+      "count": 3,
+      "originalSha256": "7d4c62e2099d757d8fba68011cfe25d3088426f56c0b77d5b8fa3edb4ec49c2c",
+      "patchedSha256": "68e65d5b00b28ca51e500848b487aa23a5657ad6f8472a0af0b2e4da11e3196f"
     }
   },
-  "lockSha256": "f08bdef72b26dadaf4614bd292b95cd97e53b5798d785e02d616b579802336df"
+  "lockSha256": "e4d5ec2fdfc9e2d23bbea9f51282f5c1506162142405a71c27d9e9b25209de35"
 }

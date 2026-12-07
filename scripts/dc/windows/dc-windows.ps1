@@ -214,12 +214,10 @@ if ($Action -in @('Install', 'Update')) {
         Disable-DcBrowserWarmup (Join-Path $dc 'node_modules\@wonderwhy-er\desktop-commander\dist\index.js') $manifest.dc.startupPatch
         # Upstream Windows PowerShell spawn otherwise loads the user's real profile.
         # Do not let the default terminal flow import existing profile credentials.
-        foreach ($patch in @($manifest.dc.shellPatch, $manifest.dc.configPatch)) {
+        # Zod 4 needs native JSON Schema conversion and explicit record key types.
+        foreach ($patch in @($manifest.dc.shellPatch, $manifest.dc.configPatch, $manifest.dc.schemaExportPatch, $manifest.dc.recordsPatch)) {
             $file = Join-Path (Join-Path $dc 'node_modules\@wonderwhy-er\desktop-commander') $patch.file
-            Assert-DcHash $file $patch.originalSha256
-            $text = [IO.File]::ReadAllText($file)
-            [IO.File]::WriteAllText($file, $text.Replace($patch.remove, $patch.replace), (New-Object Text.UTF8Encoding($false)))
-            Assert-DcHash $file $patch.patchedSha256
+            Set-DcExactPatch $file $patch
         }
         $dataDir = Join-Path $root 'dc-data'
         New-Item -ItemType Directory -Path $dataDir -Force | Out-Null

@@ -37,6 +37,21 @@ try {
     Disable-DcBrowserWarmup $fixture $patch
     Check ([IO.File]::ReadAllText($fixture) -ceq 'before /* disabled */ after') 'Startup patch failed'
     Reject { Disable-DcBrowserWarmup $fixture $patch } 'Changed startup artifact accepted'
+    $migration = Join-Path $tmp 'migration.js'
+    [IO.File]::WriteAllText($migration, 'v3; v3; v3;')
+    $migrationPatch = [pscustomobject]@{
+        originalSha256 = (Get-FileHash $migration).Hash.ToLowerInvariant()
+        patchedSha256 = '0' * 64
+        remove = 'v3'; replace = 'v4'; count = 2
+    }
+    Reject { Set-DcExactPatch $migration $migrationPatch } 'Unexpected match count accepted'
+    Check ([IO.File]::ReadAllText($migration) -ceq 'v3; v3; v3;') 'Match-count failure changed artifact'
+    $migrationPatch.count = 3
+    Reject { Set-DcExactPatch $migration $migrationPatch } 'Unexpected patched hash accepted'
+    $migrationPatch.patchedSha256 = (Get-FileHash $migration).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText($migration, 'v3; v3; v3;')
+    Set-DcExactPatch $migration $migrationPatch
+    Check ([IO.File]::ReadAllText($migration) -ceq 'v4; v4; v4;') 'Repeated exact patch failed'
     Check ((ConvertTo-DcArgument 'C:\with space\') -ceq '"C:\with space\\"') 'Trailing slash quoting broken'
     Check ((ConvertTo-DcArgument 'x"y') -ceq '"x\"y"') 'Quote escaping broken'
     $env:IXATU_DC_WINDOWS_FIXTURE = 'synthetic-only'
