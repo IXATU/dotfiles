@@ -2,11 +2,22 @@
 
 Este archivo contiene las últimas 5 releases. Para el historial completo, consulta los archivos en el directorio `releases/`.
 
-## [v0.6.9] - 2026-12-04
+## [v0.7.0] - 2026-12-07
 
 ## Changes
 ### Added
-- 2026-12-04 13:24 [4b6d1ed](https://github.com/IXATU/dotfiles/commit/4b6d1ed) feat(hec): native Cursor lifecycle and adaptive concurrency (jesus)
+- 2026-12-07 10:13 [dd76e5c](https://github.com/IXATU/dotfiles/commit/dd76e5c) feat(mcp): stage reviewed Windows control from WSL (jesus)
+- 2026-12-07 10:13 [10cef59](https://github.com/IXATU/dotfiles/commit/10cef59) feat(mcp): add private native Windows DC controller (jesus)
+
+### Documentation
+- 2026-12-07 10:13 [81d8300](https://github.com/IXATU/dotfiles/commit/81d8300) docs(mcp): record Windows DC native pilot acceptance (jesus)
+
+### Tests
+- 2026-12-07 10:13 [1f7cce1](https://github.com/IXATU/dotfiles/commit/1f7cce1) test(mcp): validate Windows DC and NTFS staging (jesus)
+- 2026-12-07 10:12 [c0f57f8](https://github.com/IXATU/dotfiles/commit/c0f57f8) test(system): isolate workstation readiness fixtures (jesus)
+
+### Other
+- 2026-12-07 10:12 [99a579a](https://github.com/IXATU/dotfiles/commit/99a579a) build(mcp): pin Windows DC artifacts and upstream fixtures (jesus)
 
 
 ## [v0.3.0] - 2026-10-23
