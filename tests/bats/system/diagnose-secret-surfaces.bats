@@ -74,3 +74,47 @@ teardown() {
 	[[ "${status}" -eq 0 ]]
 	[[ "${output}" == *"Read-only"* ]]
 }
+
+@test "standalone legacy installation token is detected and fully redacted" {
+	local token
+	token="$(python3 -c 'print("ghs_" + "Ab9" * 12)')"
+	printf 'before [%s] after\n' "${token}" >"${FIXTURE_DIR}/installation.txt"
+	run "${SCRIPT}" "${FIXTURE_DIR}/installation.txt"
+	[[ "${status}" -eq 1 ]]
+	[[ "${output}" == *$'\n1:before [ghs_<redacted>] after\n'* ]]
+	[[ "${output}" != *"${token}"* ]]
+}
+
+@test "standalone stateless installation tokens consume dots underscores and hyphens" {
+	local token first_length
+	# Exercise a dot before the old detection threshold and after a legacy-sized prefix.
+	for first_length in 12 36; do
+		token="$(python3 -c 'import sys; print("ghs_" + "A" * int(sys.argv[1]) + "." + "b_7-" * 45 + "." + "Z_9-" * 10)' "${first_length}")"
+		printf 'before "%s" after\n' "${token}" >"${FIXTURE_DIR}/installation.txt"
+		run "${SCRIPT}" "${FIXTURE_DIR}/installation.txt"
+		[[ "${status}" -eq 1 ]]
+		[[ "${output}" == *$'\n1:before "ghs_<redacted>" after\n'* ]]
+		[[ "${output}" != *"${token}"* ]]
+	done
+}
+
+@test "mixed standalone GitHub tokens are fully redacted on an already detected line" {
+	local legacy stateless classic fine_grained
+	legacy="$(python3 -c 'print("ghs_" + "Ab9" * 12)')"
+	stateless="$(python3 -c 'print("ghs_" + "Ab9_" * 9 + "." + "c-D_" * 45 + "." + "e_F-" * 10)')"
+	classic="$(python3 -c 'print("ghp_" + "X7z" * 12)')"
+	fine_grained="$(python3 -c 'print("github_pat_" + "Q8_" * 30)')"
+	printf 'values: %s, %s; %s (%s) end\n' "${classic}" "${legacy}" "${stateless}" "${fine_grained}" >"${FIXTURE_DIR}/mixed.txt"
+	run "${SCRIPT}" "${FIXTURE_DIR}/mixed.txt"
+	[[ "${status}" -eq 1 ]]
+	[[ "${output}" == *$'\n1:values: ghp_<redacted>, ghs_<redacted>; ghs_<redacted> (github_pat_<redacted>) end\n'* ]]
+}
+
+@test "installation token segments containing other GitHub prefixes leave no suffix" {
+	local token
+	token="$(python3 -c 'print("ghs_" + "A9" * 18 + ".ghp_" + "b7" * 18 + ".github_pat_" + "C8_" * 12 + ".tail_9-")')"
+	printf '[%s]\n' "${token}" >"${FIXTURE_DIR}/installation.txt"
+	run "${SCRIPT}" "${FIXTURE_DIR}/installation.txt"
+	[[ "${status}" -eq 1 ]]
+	[[ "${output}" == *$'\n1:[ghs_<redacted>]\n'* ]]
+}
