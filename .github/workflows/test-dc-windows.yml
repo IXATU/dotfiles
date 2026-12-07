@@ -1,0 +1,29 @@
+name: DC Windows offline fixtures
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/dc/windows/**'
+      - 'config/dc-windows/**'
+      - 'tests/powershell/**'
+      - 'tests/fixtures/dc-windows/**'
+      - '.github/workflows/test-dc-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: PowerShell 5.1 offline fixtures (no installation or tunnel)
+        shell: powershell
+        run: ./tests/powershell/dc-windows.tests.ps1
+      - name: Node stdio wrapper fixture (synthetic entrypoint only)
+        shell: powershell
+        run: node tests/powershell/dc-child.test.cjs
+      - name: Actual pinned config and native absolute PowerShell branch
+        shell: powershell
+        run: node tests/powershell/dc-upstream.test.cjs

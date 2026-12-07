@@ -1,0 +1,2 @@
+# Hashes refer to the committed bytes, including in Windows checkouts.
+*.json text eol=lf

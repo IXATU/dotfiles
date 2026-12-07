@@ -242,3 +242,22 @@ independiente. `DOTFILES_MCP_AUTO_ACTIVATE=0` desactiva ambas activaciones;
 versiones incompatibles quedan pendientes. Tunnel Client sigue siendo manual.
 Detalles: [DC](UPDATE.md#ixatu-desktop-commander-local) y
 [Azure](ops/azure-mcp-pilot.md#versiones-en-dotfiles-update).
+
+El [DC Windows nativo](ops/dc-windows.md) de #49 tiene aceptación funcional del
+director en PC-IXATU-08 (2026-12-07): ChatGPT, PowerShell Win32NT, perfil/OneDrive,
+winget/git, archivos/búsqueda, parada de descendiente y tarea Limited/Interactive.
+Plan/status/verify funcionan desde WSL mediante staging NTFS. WSL/Azure mantienen
+HTTP 200 en 49187/49188. No participa en `dotfiles-update` ni en activadores WSL/Azure.
+
+Preferencia operativa: dos DC locales independientes, sin router ni fallback automático:
+
+| Trabajo | Conector preferido |
+| --- | --- |
+| Linux/WSL, repos y herramientas Linux | DC local WSL |
+| PowerShell, perfil/OneDrive, winget y herramientas Windows | DC local Windows |
+| El local adecuado no está disponible | Remote Desktop Commander oficial, respaldo explícito |
+
+`make dc-windows-status` observa el control instalado; `make dc-windows-plan` muestra
+preview del checkout revisado. Update/rollback son explícitos y no reinician por sí solos.
+Pendientes: logout/login real (trigger configurado) y cambio real de versión con
+update/rollback. Status informa estado operativo, **no certifica aceptación**.

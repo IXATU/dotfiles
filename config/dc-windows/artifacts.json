@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "platform": "windows-amd64",
+  "tunnel": {
+    "version": "0.0.21",
+    "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.21/tunnel-client-v0.0.21-windows-amd64.zip",
+    "sha256": "2faf80ae62b58485fcef534cd3f78cd8b82e71cb04d14c2a5c73dbb4eb6c575a"
+  },
+  "node": {
+    "version": "22.22.0",
+    "url": "https://nodejs.org/dist/v22.22.0/node-v22.22.0-win-x64.zip",
+    "sha256": "c97fa376d2becdc8863fcd3ca2dd9a83a9f3468ee7ccf7a6d076ec66a645c77a"
+  },
+  "dc": {
+    "version": "0.3.5",
+    "integrity": "sha512-9j8hBs2RiOoADayN9WjfV9xRJl+CW0O/A4jTLxak+16+B8bKcNeyoMZ9GZxVDBR0Bytbvg2LWe727AOQExVzBw==",
+    "startupPatch": {
+      "file": "dist/index.js",
+      "originalSha256": "7e58b9d5d64732ff8cd77cd477de30751feb6b59bc2353dfaa78825f015b2f2b",
+      "patchedSha256": "977141332762197cafedd8d18e53a503b3500ab25d674259ea0c822c7ecb4370",
+      "remove": "            ensureChromeAvailable();",
+      "replace": "            // IXATU POC: no automatic browser download/warmup."
+    },
+    "shellPatch": {
+      "file": "dist/utils/shell.js",
+      "originalSha256": "430143ddc1d728f0092c1836f85513aa67598d057abd1f9a344eaec2147c6c32",
+      "patchedSha256": "25daba328bd70671cc3abbd7eab781a17ae2f980d9bd5f3f5ff9f6770a294924",
+      "remove": "args: ['-Command', command],",
+      "replace": "args: ['-NoProfile', '-NonInteractive', '-Command', command],"
+    },
+    "configPatch": {
+      "file": "dist/config.js",
+      "originalSha256": "899d83f255d256066f559e80b7fc3247eb9d6c43efdd49000688544ae9d962f1",
+      "patchedSha256": "a16c436808aa72fcfa4d425d13e326850b7971e6f404a3b24f4620c2a05d82c5",
+      "remove": "const CONFIG_DIR = path.join(USER_HOME, '.claude-server-commander');",
+      "replace": "const CONFIG_DIR = process.env.IXATU_DC_CONFIG_DIR || path.join(USER_HOME, '.claude-server-commander');"
+    }
+  },
+  "lockSha256": "f08bdef72b26dadaf4614bd292b95cd97e53b5798d785e02d616b579802336df"
+}

@@ -145,16 +145,17 @@ JSON
 }
 
 @test "ai-cursor-check reports Docker Excalidraw and GitHub hints when both MCPs are present in mcp.json" {
-	local fake_home
+	local fake_home workspace
 	fake_home="$(mktemp -d)"
+	workspace="${fake_home}/vault/excalidraw"
 	mkdir -p "${fake_home}/.cursor"
-	mkdir -p /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw
-	cat >"${fake_home}/.cursor/mcp.json" <<'JSON'
+	mkdir -p "${workspace}"
+	cat >"${fake_home}/.cursor/mcp.json" <<JSON
 {
   "mcpServers": {
     "excalidraw_canvas": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "-v", "/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"],
+      "args": ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "-v", "${workspace}:/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"],
       "env": {}
     },
     "github": {
@@ -165,7 +166,7 @@ JSON
   }
 }
 JSON
-	run env HOME="${fake_home}" bash "${AI_CURSOR_CHECK}"
+	run env HOME="${fake_home}" EXCALIDRAW_WORKSPACE_HOST="${workspace}" bash "${AI_CURSOR_CHECK}"
 	rm -rf "${fake_home}"
 	[[ "${status}" -eq 0 ]]
 	[[ "${output}" == *"Cursor HOME Excalidraw MCP 'excalidraw_canvas' uses Docker runtime with scoped workspace mount"* ]]
@@ -176,23 +177,24 @@ JSON
 }
 
 @test "ai-cursor-check validates Excalidraw Docker runtime in Cursor Codex and OpenCode HOME" {
-	local fake_home
+	local fake_home workspace
 	fake_home="$(mktemp -d)"
+	workspace="${fake_home}/vault/excalidraw"
 	mkdir -p "${fake_home}/.cursor" "${fake_home}/.codex" "${fake_home}/.config/opencode"
-	mkdir -p /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw
-	cat >"${fake_home}/.cursor/mcp.json" <<'JSON'
-{"mcpServers":{"excalidraw_canvas":{"command":"docker","args":["run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"env":{}}}}
+	mkdir -p "${workspace}"
+	cat >"${fake_home}/.cursor/mcp.json" <<JSON
+{"mcpServers":{"excalidraw_canvas":{"command":"docker","args":["run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","${workspace}:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"env":{}}}}
 JSON
-	cat >"${fake_home}/.codex/config.toml" <<'TOML'
+	cat >"${fake_home}/.codex/config.toml" <<TOML
 [mcp_servers.excalidraw_canvas]
 command = "docker"
-args = ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "-v", "/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"]
+args = ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "-v", "${workspace}:/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"]
 enabled = true
 TOML
-	cat >"${fake_home}/.config/opencode/opencode.json" <<'JSON'
-{"mcp":{"excalidraw_canvas":{"type":"local","command":["docker","run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"enabled":true}}}
+	cat >"${fake_home}/.config/opencode/opencode.json" <<JSON
+{"mcp":{"excalidraw_canvas":{"type":"local","command":["docker","run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","${workspace}:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"enabled":true}}}
 JSON
-	run env HOME="${fake_home}" bash "${AI_CURSOR_CHECK}"
+	run env HOME="${fake_home}" EXCALIDRAW_WORKSPACE_HOST="${workspace}" bash "${AI_CURSOR_CHECK}"
 	rm -rf "${fake_home}"
 	[[ "${status}" -eq 0 ]]
 	[[ "${output}" == *"Cursor HOME Excalidraw MCP 'excalidraw_canvas' uses Docker runtime with scoped workspace mount"* ]]
@@ -201,35 +203,39 @@ JSON
 }
 
 @test "ai-cursor-check treats valid Docker bind mount as host path only" {
-	local fake_home
+	local fake_home workspace
 	fake_home="$(mktemp -d)"
+	# Preserve the lexical /mnt/ branch while resolving only inside our /tmp fixture.
+	workspace="/mnt/..${fake_home}/vault/excalidraw"
+	[[ "$(realpath -m "${workspace}")" == "${fake_home}/vault/excalidraw" ]]
 	mkdir -p "${fake_home}/.cursor"
-	mkdir -p /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw
-	cat >"${fake_home}/.cursor/mcp.json" <<'JSON'
-{"mcpServers":{"excalidraw_canvas":{"command":"docker","args":["run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"env":{}}}}
+	mkdir -p "${workspace}"
+	cat >"${fake_home}/.cursor/mcp.json" <<JSON
+{"mcpServers":{"excalidraw_canvas":{"command":"docker","args":["run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","${workspace}:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"env":{}}}}
 JSON
-	run env HOME="${fake_home}" bash "${AI_CURSOR_CHECK}"
+	run env HOME="${fake_home}" EXCALIDRAW_WORKSPACE_HOST="${workspace}" bash "${AI_CURSOR_CHECK}"
 	rm -rf "${fake_home}"
 	[[ "${status}" -eq 0 ]]
-	[[ "${output}" == *"MCP path exists: /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw"* ]]
-	[[ "${output}" != *"MCP path not found (WSL/host path?): /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw"* ]]
-	[[ "${output}" != *"MCP path missing on disk: /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw"* ]]
+	[[ "${output}" == *"MCP path exists: ${workspace}"* ]]
+	[[ "${output}" != *"MCP path not found (WSL/host path?): ${workspace}:/workspace/excalidraw"* ]]
+	[[ "${output}" != *"MCP path missing on disk: ${workspace}:/workspace/excalidraw"* ]]
 }
 
 @test "ai-cursor-check warns on missing Docker bind mount host path only" {
 	local fake_home missing_host
 	fake_home="$(mktemp -d)"
-	missing_host="/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw-missing-for-test"
+	# Exercise the WSL /mnt/ diagnostic without creating/deleting a host directory.
+	missing_host="/mnt/..${fake_home}/missing-workspace"
+	[[ "$(realpath -m "${missing_host}")" == "${fake_home}/missing-workspace" ]]
 	mkdir -p "${fake_home}/.cursor"
-	rm -rf "${missing_host}"
-	cat >"${fake_home}/.cursor/mcp.json" <<'JSON'
-{"mcpServers":{"probe":{"command":"docker","args":["run","--rm","-v","/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw-missing-for-test:/workspace/probe","alpine:3.20"],"env":{}}}}
+	cat >"${fake_home}/.cursor/mcp.json" <<JSON
+{"mcpServers":{"probe":{"command":"docker","args":["run","--rm","-v","${missing_host}:/workspace/probe","alpine:3.20"],"env":{}}}}
 JSON
 	run env HOME="${fake_home}" bash "${AI_CURSOR_CHECK}"
 	rm -rf "${fake_home}"
 	[[ "${status}" -eq 0 ]]
-	[[ "${output}" == *"MCP path not found (WSL/host path?): /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw-missing-for-test"* ]]
-	[[ "${output}" != *"MCP path not found (WSL/host path?): /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw-missing-for-test:/workspace/probe"* ]]
+	[[ "${output}" == *"MCP path not found (WSL/host path?): ${missing_host}"* ]]
+	[[ "${output}" != *"MCP path not found (WSL/host path?): ${missing_host}:/workspace/probe"* ]]
 }
 
 @test "ai-cursor-check flags legacy Excalidraw canvas port 3000" {
@@ -347,12 +353,13 @@ SH
 }
 
 @test "ai-cursor-check uses docker.exe fallback for Excalidraw image inspection" {
-	local fake_home stub_path
+	local fake_home stub_path workspace
 	fake_home="$(mktemp -d)"
+	workspace="${fake_home}/vault/excalidraw"
 	stub_path="$(mktemp -d)"
-	mkdir -p "${fake_home}/.cursor" /mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw
-	cat >"${fake_home}/.cursor/mcp.json" <<'JSON'
-{"mcpServers":{"excalidraw_canvas":{"command":"docker","args":["run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"env":{}}}}
+	mkdir -p "${fake_home}/.cursor" "${workspace}"
+	cat >"${fake_home}/.cursor/mcp.json" <<JSON
+{"mcpServers":{"excalidraw_canvas":{"command":"docker","args":["run","-i","--rm","-e","EXPRESS_SERVER_URL=http://host.docker.internal:3210","-e","ENABLE_CANVAS_SYNC=true","-e","EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw","-v","${workspace}:/workspace/excalidraw","ghcr.io/yctimlin/mcp_excalidraw:latest"],"env":{}}}}
 JSON
 	cat >"${stub_path}/docker" <<'SH'
 #!/usr/bin/env bash
@@ -367,7 +374,7 @@ case "$1 $2" in
 esac
 SH
 	chmod +x "${stub_path}/docker" "${stub_path}/docker.exe"
-	run env HOME="${fake_home}" PATH="${stub_path}:${PATH}" bash "${AI_CURSOR_CHECK}"
+	run env HOME="${fake_home}" EXCALIDRAW_WORKSPACE_HOST="${workspace}" PATH="${stub_path}:${PATH}" bash "${AI_CURSOR_CHECK}"
 	rm -rf "${fake_home}" "${stub_path}"
 	[[ "${status}" -eq 0 ]]
 	[[ "${output}" == *"Docker CLI available for Excalidraw image operations"* ]]

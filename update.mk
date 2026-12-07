@@ -6,6 +6,11 @@ DOTFILES_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 .PHONY: github-identity-check clean-runtime-skills
 .PHONY: update-apt update-tools update-shell update-mcp update-services
 .PHONY: excalidraw-start excalidraw-stop excalidraw-status excalidraw-update
+.PHONY: dc-windows-plan dc-windows-status dc-windows-verify dc-windows-update dc-windows-rollback
+
+# Explicit, version-pinned Windows POC maintenance; never part of make update.
+dc-windows-plan dc-windows-status dc-windows-verify dc-windows-update dc-windows-rollback:
+	@APPLY="$(APPLY)" bash $(DOTFILES_DIR)/scripts/dc/windows/run-from-wsl.sh $(patsubst dc-windows-%,%,$@)
 
 update:
 	@bash $(DOTFILES_DIR)/scripts/update/update.sh

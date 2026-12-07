@@ -1,0 +1,9 @@
+[
+  "SystemRoot", "WINDIR", "SystemDrive", "ComSpec", "OS",
+  "TEMP", "TMP", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH",
+  "APPDATA", "LOCALAPPDATA", "USERNAME", "USERDOMAIN", "COMPUTERNAME",
+  "OneDrive", "OneDriveCommercial", "OneDriveConsumer",
+  "PATH", "PATHEXT", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+  "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "PROCESSOR_ARCHITECTURE",
+  "PROCESSOR_IDENTIFIER", "NUMBER_OF_PROCESSORS"
+]
