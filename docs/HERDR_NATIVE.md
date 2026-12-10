@@ -1,5 +1,7 @@
 # Herdr Native - cockpit de ingeniería IXATU
 
+> Capacidad y recuperacion de WSL/HEC: [runbook de recursos](WSL_RESOURCE_RECOVERY.md).
+
 App Windows 0.1.20 y Core 0.1.23 en Windows y WSL, probados en PC-IXATU-08. El TUI anterior (`herdr`, `ixatu-day`) es un runtime independiente: conservarlo solo como fallback explícito. No ejecutar ambos cockpits por defecto. Las tareas diarias anteriores se pueden ejecutar manualmente en Tools; no arrancamos tareas ni DC al crear spaces. No hay un servidor, túnel o MCP nuevo. El conjunto nativo de spaces de la máquina `wsl` constituye el cockpit engineering; App/Core no reutiliza la sesión TUI `ixatu`.
 
 ## Instalación inicial (opt-in)
