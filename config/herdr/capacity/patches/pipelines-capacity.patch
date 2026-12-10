@@ -1,6 +1,8 @@
+diff --git a/mods/pipelines/main.js b/mods/pipelines/main.js
+index c60bf00..2e6404c 100644
 --- a/mods/pipelines/main.js
 +++ b/mods/pipelines/main.js
-@@ -1,14 +1,13 @@
+@@ -1,16 +1,23 @@
  // CI pipelines (GitLab, Bitbucket, GitHub Actions) of the repos open in your spaces: prod, preprod and each space's branch.
  // One mod, three roles: the status bar button (props.button), the popup it opens, and a docked panel.
  import { View, div, svg, image } from "gpui-kit";
@@ -14,10 +16,22 @@
  const MOD = "mods/pipelines";
  const DATA = "pipelines.data", SCOPE = "pipelines.scope", NOTIFY = "pipelines.notify", POPUP = "pipelines.popup", ANCHOR = "pipelines.anchor", OWNER = "pipelines.button", CLOSED = "pipelines.closed";
 -const CONFIG = () => `${appHome()}/${MOD}/settings.json`;
- const IDLE_MS = 60000, BUSY_MS = 15000, ENV_MS = 300000, LEASE_MS = 60000;
+-const IDLE_MS = 60000, BUSY_MS = 15000, ENV_MS = 300000, LEASE_MS = 60000;
++const IDLE_MS = 120000, BUSY_MS = 30000, ENV_MS = 300000, LEASE_MS = 180000;
++// Bound observation-only fan-out, not implementer concurrency.
++async function mapTwo(items, task) {
++  const results = [];
++  for (let i = 0; i < items.length; i += 2) {
++    results.push(...await Promise.all(items.slice(i, i + 2).map(task)));
++  }
++  return results;
++}
  // The popup can't be resized once open, so one height fits every view and filter; the content scrolls.
  const POPUP_WIDTH = 380, POPUP_HEIGHT = 520, FADE = 12;
-@@ -58,7 +57,7 @@
+ // gpui's window (the drawable size), shadowed here by herdr's `window` import. Null if it can't be read: the popup then opens at the pointer.
+ const viewport = () => { try { return globalThis.window.viewport_size(); } catch { return null; } };
+@@ -57,31 +64,28 @@ const scope = () => shared(SCOPE) === "space" ? "space" : "all";
+ const notified = () => shared(NOTIFY) ?? [];
 
  function visible(only = scope()) {
    const active = spaces().find((s) => s.active)?.id;
@@ -26,7 +40,7 @@
    return list.map((p) => ({ ...p, active: p.spaces.includes(active) })).sort((a, b) => Number(b.active) - Number(a.active));
  }
 
-@@ -66,13 +65,11 @@
+ export default class Pipelines extends View {
    init(_initial, cx) {
      const own = props() ?? {};
      this.role = own.button ? "button" : own.popup ? "popup" : "panel";
@@ -40,7 +54,7 @@
      cx.spawn(async (cx) => {
        for (;;) {
          const c = await nextCommand();
-@@ -80,7 +77,6 @@
+         cx.notify();
          if (this.role === "button" && shared(OWNER) !== this.owner) return;
          if (c === "refresh") this.refresh(cx, true);
          if (c === "open" && this.role === "button") this.togglePopup();
@@ -48,7 +62,20 @@
        }
      });
    }
-@@ -126,35 +122,12 @@
+
+@@ -107,9 +111,9 @@ export default class Pipelines extends View {
+   // command, and only a request made while no forced refresh runs needs another pass.
+   refresh(cx, force = false) {
+     if (force && data().forced !== "running") setShared(DATA, { ...data(), forced: "wanted" });
+     const before = data();
+-    if (before.refreshing && Date.now() - before.refreshing < LEASE_MS) return;
++    if (this.busy || (before.refreshing && Date.now() - before.refreshing < LEASE_MS)) return;
+     this.busy = true;
+     const key = this.key();
+     setShared(DATA, { ...before, refreshing: Date.now(), forced: before.forced ? "running" : false });
+     cx.spawn(async (cx) => {
+@@ -125,53 +129,31 @@ export default class Pipelines extends View {
+       }
      });
    }
 
@@ -78,7 +105,7 @@
 -    const missing = new Map(), envCache = { old: before.forced ? {} : before.envCache ?? {}, next: {} };
 -    await Promise.all(projects.map((p) => this.fill(p, config, missing, envCache, before.projects?.find((b) => b.id === p.id))));
 +    const envCache = { old: before.forced ? {} : before.envCache ?? {}, next: {} };
-+    await Promise.all(projects.map((p) => this.fill(p, envCache, before.projects?.find((b) => b.id === p.id))));
++    await mapTwo(projects, (p) => this.fill(p, envCache, before.projects?.find((b) => b.id === p.id)));
      for (const p of projects) this.announce(p, before.projects?.find((b) => b.id === p.id));
 -    const saved = Object.keys(config?.tokens ?? {}).filter((h) => config.tokens[h]);
 -    const env = Object.fromEntries(Object.entries(this.envTokens).map(([host, v]) => [host, v.name]));
@@ -87,8 +114,22 @@
    }
 
    async findProjects() {
-@@ -170,7 +143,7 @@
-     }));
+-    const found = await Promise.all(spaces().map(async (space) => {
++    const found = await mapTwo(spaces().filter((space) => space.machine === @WSL_MACHINE@), async (space) => {
+       const cwd = spaceFolder(space), on = space.machine;
+-      const r = cwd ? await exec("git", ["remote", "get-url", "origin"], { cwd, on }).catch(() => null) : null;
++      const r = cwd ? await exec("git", ["remote", "get-url", "origin"], { cwd, on, timeout: 5000 }).catch(() => null) : null;
+       const remote = r?.code === 0 ? parseRemote(r.stdout) : null;
+       if (!remote) return { space };
+-      const git = (args) => exec("git", args, { cwd, on }).then((x) => x.code === 0 ? x.stdout.trim() : null, () => null);
++      const git = (args) => exec("git", args, { cwd, on, timeout: 5000 }).then((x) => x.code === 0 ? x.stdout.trim() : null, () => null);
+       // `origin/HEAD` names the default branch locally, with no token permission (GitLab's needs Project: Read).
+-      const [root, head] = await Promise.all([git(["rev-parse", "--show-toplevel"]), git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])]);
++      const root = await git(["rev-parse", "--show-toplevel"]);
++      const head = await git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+       return { space, remote, root, defaultBranch: head?.replace(/^origin\//, "") || null };
+-    }));
++    });
      const byId = new Map();
      for (const { space, remote, root, defaultBranch } of found) {
 -      if (!remote) continue;
@@ -96,7 +137,9 @@
        const id = `${remote.host}/${remote.path}`;
        if (!byId.has(id)) byId.set(id, { id, ...remote, machine: space.machine, root, defaultBranch, spaces: [], branches: [] });
        const project = byId.get(id);
-@@ -181,22 +154,20 @@
+       project.spaces.push(space.id);
+@@ -180,24 +162,22 @@ export default class Pipelines extends View {
+     return [...byId.values()];
    }
 
    // `envCache.old` is the last refresh's environments by project id (empty when forced), `next` this one's.
@@ -122,16 +165,20 @@
            if (ref) envs = [{ env: "default", tier: "other", ref, url: null }];
          }
          envCache.next[project.id] = { at: Date.now(), envs };
-@@ -208,7 +179,7 @@
+       } catch (e) {
+@@ -207,9 +187,9 @@ export default class Pipelines extends View {
+       }
      }
      project.rows = buildRows(envs, project.branches);
      try {
 -      await Promise.all(project.rows.map(async (r) => { r.p = await provider.latest(project, r.ref, token); }));
-+      await Promise.all(project.rows.map(async (r) => { r.p = await provider.latest(project, r.ref); }));
++      for (const r of project.rows) r.p = await provider.latest(project, r.ref);
        project.error = null;
      } catch (e) {
        if (e.offline) return this.offline(project, prev, e);
-@@ -268,7 +239,7 @@
+       project.error = e.message;
+@@ -267,9 +247,9 @@ export default class Pipelines extends View {
+     const s = look(r.p?.status, t), key = `${project.id}-${r.ref}`;
      return h_flex().id(`row-${key}`).h(30).flex_none().pl(10).pr(4).gap(6).items_center().rounded(7).hover((st) => st.bg(t.hover))
        .child(div().w(14).h(14).flex_none().flex().items_center().justify_center()
          .child(s.spin ? svg(`${MOD}/spinner.svg`).size(12).text_color(s.color).spin(900) : div().w(8).h(8).rounded(4).bg(s.color)))
@@ -140,7 +187,9 @@
        .child(div().id(`branch-${key}`).flex_1().min_w(0).truncate().font_family(mono).text_size(12).cursor_pointer()
          .hover((st) => st.underline()).on_click((_e, cx) => { cx.stop_propagation(); openUrl(PROVIDERS[project.kind].branch(project, r.ref)); })
          .child(r.ref))
-@@ -287,7 +258,7 @@
+       .child(div().flex_none().text_size(11).text_color(s.color).child(s.label))
+@@ -286,9 +266,9 @@ export default class Pipelines extends View {
+       .child(h_flex().id(`head-${project.id}`).h(30).pl(10).pr(4).gap(8).items_center().cursor_pointer().rounded(7)
          .hover((s) => s.bg(t.hover)).on_click(() => openUrl(project.web))
          .child(svg(`${MOD}/${PROVIDERS[project.kind].icon}`).size(12).flex_none().text_color(t.dim))
          .child(div().flex_1().min_w(0).truncate().font_semibold().child(project.path.split("/").pop()))
@@ -149,7 +198,9 @@
          .child(this.notifyButton(project, t)))
        .when(project.offline && !error, (e) => e.child(div().px(10).py(4).text_size(11).text_color(t.dim).child(`Can't reach ${project.host}, showing the last results`)))
        .when(Boolean(project.note) && !error, (e) => e.child(div().px(10).py(4).text_size(11).text_color(t.ansi3).child(project.note)))
-@@ -304,125 +275,6 @@
+       .when(Boolean(error), (e) => e.child(div().px(10).py(4).text_size(11).text_color(t.ansi1).child(error)))
+@@ -303,158 +283,31 @@ export default class Pipelines extends View {
+       .on_click((_e, cx) => { cx.stop_propagation(); setShared(NOTIFY, on ? notified().filter((id) => id !== project.id) : [...notified(), project.id]); })
        .child(svg(`${MOD}/${on ? "bell.svg" : "bell-off.svg"}`).size(13));
    }
 
@@ -275,7 +326,8 @@
    headerButton(id, icon, t, onClick, spin = false, on = false) {
      return div().id(id).w(24).h(24).flex().flex_none().items_center().justify_center().rounded(6).cursor_pointer()
        .when(on, (e) => e.bg(t.selected)).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(onClick)
-@@ -431,29 +283,21 @@
+       .child(spin ? svg(`${MOD}/spinner.svg`).size(13).spin(900) : svg(`${MOD}/${icon}`).size(14));
+   }
 
    panel(t) {
      const d = data(), mono = settings().font_family ?? "JetBrains Mono", list = visible(), popup = this.role === "popup";
@@ -314,15 +366,20 @@
          .child(this.fade(t, "top")).child(this.fade(t, "bottom")));
    }
 
+   // Cards scrolled under an edge fade into the background instead of meeting a border. Element
+diff --git a/mods/pipelines/providers.js b/mods/pipelines/providers.js
+index 1166ef0..49396f1 100644
 --- a/mods/pipelines/providers.js
 +++ b/mods/pipelines/providers.js
-@@ -1,4 +1,4 @@
+@@ -1,5 +1,5 @@
 -import { readTextFile } from "herdr";
 +import { readTextFile, exec } from "herdr";
 
  export const BUSY = new Set(["running", "pending", "created", "preparing", "waiting_for_resource", "scheduled"]);
 
-@@ -205,12 +205,10 @@
+ export function parseRemote(url) {
+@@ -204,14 +204,12 @@ export const github = {
+   branch: (p, ref) => `https://github.com/${p.path}/tree/${encodeRef(ref)}`,
    help: "A fine-grained personal access token with read access to Actions and Deployments (or a classic one with the repo scope)",
    async api(p, path, token, permission) {
      const repo = p.path.split("/").map(encodeURIComponent).join("/");
@@ -333,9 +390,28 @@
 -      throw e;
 -    }
 +    if (p.host !== "github.com" || p.machine !== @WSL_MACHINE@) throw new Error("Unsupported host in this lab");
-+    const r = await exec("gh", ["api", "--hostname", "github.com", "--method", "GET", "repos/" + repo + path], {on: p.machine, cwd: p.root});
++    const r = await exec("gh", ["api", "--hostname", "github.com", "--method", "GET", "repos/" + repo + path], {on: p.machine, cwd: p.root, timeout: 12000});
 +    if (r.code !== 0) throw new Error("GitHub read failed; check gh auth in WSL");
 +    return JSON.parse(r.stdout);
    },
    async defaultBranch(p, token) {
      return (await this.api(p, "", token)).default_branch;
+   },
+@@ -228,12 +226,14 @@ export const github = {
+       if (latest.has(d.environment) || d.transient_environment || /^[0-9a-f]{40}$/.test(d.ref)) continue;
+       latest.set(d.environment, { env: d.environment, tier: d.production_environment ? "production" : envTier(d.environment), ref: d.ref, id: d.id });
+     }
+     const envs = [...latest.values()].sort(byTier).slice(0, MAX_ENVS);
+-    return Promise.all(envs.map(async ({ id, ...e }) => {
++    const results = [];
++    for (const { id, ...e } of envs) {
+       const s = (await this.api(p, `/deployments/${id}/statuses?per_page=1`, token).catch(() => []))[0];
+-      return { ...e, url: s?.environment_url || null };
+-    }));
++      results.push({ ...e, url: s?.environment_url || null });
++    }
++    return results;
+   },
+ };
+
+ export const PROVIDERS = { gitlab, bitbucket, github };
