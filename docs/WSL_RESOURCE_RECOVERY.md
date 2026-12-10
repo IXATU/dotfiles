@@ -8,16 +8,16 @@ Configuracion local de Windows, `%USERPROFILE%/.wslconfig`, con copia previa y c
 
 ```ini
 [wsl2]
-memory=18GB
+memory=14GB
 processors=10
 swap=8GB
 debugConsole=true
 
 [experimental]
-autoMemoryReclaim=gradual
+autoMemoryReclaim=dropCache
 ```
 
-Es una referencia medida, no un perfil universal ni un apply automatico. Windows mantiene su archivo de paginacion administrado. No aumentar el limite WSL sin comprobar memoria del host. Para aplicar cambios, guardar trabajo, detener Docker/WSL en ventana coordinada y ejecutar `wsl --shutdown` desde Windows. Reabrir Ubuntu y comprobar `free -h`, `swapon --show`, `nproc`, `cat /proc/pressure/memory`, `df -h / /tmp`, servicios MCP y Docker. Ante WSL bloqueado, usar el conector Windows independiente; conservar worktrees y no usar `wsl --unregister`.
+Es una referencia medida, no un perfil universal ni un apply automatico. En el mismo incidente se probo primero 18 GB / 8 GB swap / 10 CPU y `gradual`: con Claude y Cursor activos Linux disponia de 12 GiB y no usaba swap, pero Windows bajo a 0,98 GiB libres, `vmmemWSL` alcanzo 17,26 GiB y Chrome sumaba 8,73 GiB de working set. Se interrumpieron los agentes conservando worktrees, se reinicio de forma coordinada con el perfil 14 GB / `dropCache` y se recuperaron ambos: muestra inicial 9,3 GiB disponibles en Linux, swap 0 y 7,75 GiB libres en Windows. No acredita capacidad sostenida para tres o mas agentes. Medir tambien el host antes y despues de cada lanzamiento. Windows mantiene su archivo de paginacion administrado. No aumentar el limite WSL sin comprobar memoria del host. Para aplicar cambios, guardar trabajo, detener Docker/WSL en ventana coordinada y ejecutar `wsl --shutdown` desde Windows. Reabrir Ubuntu y comprobar `free -h`, `swapon --show`, `nproc`, `cat /proc/pressure/memory`, `df -h / /tmp`, servicios MCP y Docker. Ante WSL bloqueado, usar el conector Windows independiente; conservar worktrees y no usar `wsl --unregister`.
 
 ## Mantenimiento KISS
 
